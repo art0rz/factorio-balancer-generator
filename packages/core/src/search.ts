@@ -1,34 +1,50 @@
 import type { LayoutJob, LayoutJobResult } from './layout/job.ts';
 import type { Layout } from './layout/layout.ts';
 import type { NetworkPlan } from './plan.ts';
+import { createRng } from './random.ts';
 import type { LayoutRunner } from './runner.ts';
 
 export interface SearchOptions {
-  width: number;
-  tunnelGap: number;
+  minWidth: number;
+  maxWidth: number;
   maxLength: number;
+  /** Only layouts smaller than this are useful. It can go down while the search runs. */
+  areaLimit: () => number;
+  tunnelGap: number;
   timeLimitMs: number;
   seed: number;
   runner: LayoutRunner;
   signal?: AbortSignal | undefined;
-  onProgress?: ((progress: SolverProgress) => void) | undefined;
-}
-
-export interface SolverProgress {
-  layout: Layout | null;
-  /** Every shorter length has been ruled out. */
-  minimumLength: number;
+  onLayout: (layout: Layout) => void;
+  /** Called with the smallest area that is not ruled out, for the widths searched. */
+  onMinimumArea?: ((area: number) => void) | undefined;
 }
 
 export interface SearchResult {
-  /** Null if none was found. */
-  layout: Layout | null;
-  /** No shorter layout of this plan exists at this width. If `layout` is null, none exists up to `maxLength`. */
+  /** Nothing smaller than the area limit exists for this plan and these widths and lengths. */
   exhausted: boolean;
+  /** No layout of this plan is this wide and shorter. */
+  isShortest(layout: Layout): boolean;
+}
+
+interface Shape {
+  width: number;
+  length: number;
+  area: number;
+  tries: number;
+  running: number;
+  impossible: boolean;
+  /** Decides between shapes that are otherwise equally good to try. */
+  order: number;
 }
 
 const FIRST_TRY_MS = 15_000;
 const MAX_REJECTIONS = 5;
+/** Shapes far smaller than the best layout rarely have a solution, so they wait for the others. */
+const PROMISING_AREA = 0.6;
+/** Most networks need a few columns besides the belts' own, but some fit best without them. So every third try is narrow. */
+const NARROW_WIDTHS = 2;
+const NARROW_EVERY = 3;
 
 /** Picks up to `count` items: 0, 1, 2, 3, then every second, every third, and so on. */
 function spread<T>(items: readonly T[], count: number): T[] {
@@ -38,75 +54,90 @@ function spread<T>(items: readonly T[], count: number): T[] {
 }
 
 /**
- * Looks for the shortest layout of one width with the solver, trying many lengths at once. Solve
+ * Looks for the smallest layout with the solver, trying many widths and lengths at once. Solve
  * times vary a lot with the random seed, so each try has a time limit that doubles on every retry
- * of the same length.
+ * of the same shape.
  */
 export async function searchLayout(plan: NetworkPlan, options: SearchOptions): Promise<SearchResult> {
-  const { runner, signal, maxLength } = options;
+  const { runner, signal, minWidth, maxWidth, maxLength } = options;
   const end = performance.now() + options.timeLimitMs;
-  const impossible = new Set<number>();
-  const tries = new Map<number, number>();
-  const running = new Map<AbortController, number>();
-  let best: Layout | null = null;
+  const { next: random } = createRng(options.seed);
+  const shapes: Shape[] = [];
+  for (let width = minWidth; width <= maxWidth; width++)
+    for (let length = 1; length <= maxLength; length++)
+      shapes.push({ width, length, area: width * length, tries: 0, running: 0, impossible: false, order: random() });
+  shapes.sort((a, b) => a.area - b.area);
+  const running = new Map<AbortController, Shape>();
   let seed = options.seed;
   let rejections = 0;
+  let turn = 0;
 
-  const openLengths = () => {
-    const limit = best ? best.length - 1 : maxLength;
-    return Array.from({ length: limit }, (_, i) => i + 1).filter((length) => !impossible.has(length));
+  const openShapes = () => {
+    const limit = options.areaLimit();
+    return shapes.filter(({ area, impossible }) => !impossible && area < limit);
   };
-  const runningAt = (length: number) => [...running.values()].filter((other) => other === length).length;
-  const pickLength = () => {
-    const open = openLengths();
-    // Longer layouts are easier to find. So until there is one, also try lengths well past the
-    // shortest open one, at growing intervals.
-    const candidates = best ? open : spread(open, Math.max(4, runner.concurrency));
-    return candidates.sort((a, b) => runningAt(a) - runningAt(b) || (tries.get(a) ?? 0) - (tries.get(b) ?? 0) || a - b)[0];
+  const pickShape = (open: Shape[]) => {
+    const limit = options.areaLimit();
+    const best = (candidates: Shape[]) =>
+      candidates.reduce((a, b) => ((a.running - b.running || a.tries - b.tries || a.order - b.order) <= 0 ? a : b));
+    // Larger shapes are easier to fill. So until there is a layout, also try shapes well past the
+    // smallest open one, at growing intervals.
+    if (limit === Infinity) return best(spread(open, Math.max(4, runner.concurrency)));
+    const promising = open.filter(({ area }) => area >= limit * PROMISING_AREA);
+    const isNarrow = ({ width }: Shape) => width < minWidth + NARROW_WIDTHS;
+    const narrow = promising.filter(isNarrow);
+    const wide = promising.filter((shape) => !isNarrow(shape));
+    const narrowTurn = turn++ % NARROW_EVERY === 0;
+    return best([narrowTurn ? narrow : wide, promising, open].find((group) => group.length > 0)!);
   };
-  const cancel = (matches: (length: number) => boolean) => {
-    for (const [controller, length] of running) if (matches(length)) controller.abort();
+  const cancel = (matches: (shape: Shape) => boolean) => {
+    for (const [controller, shape] of running) if (matches(shape)) controller.abort();
   };
-  const report = () => options.onProgress?.({ layout: best, minimumLength: openLengths()[0] ?? best?.length ?? maxLength + 1 });
 
-  const handle = (length: number, result: LayoutJobResult) => {
-    if (result.status === 'found' && (!best || length < best.length)) {
-      best = result.layout;
-      cancel((other) => other >= length);
+  const handle = (shape: Shape, result: LayoutJobResult) => {
+    if (result.status === 'found') {
+      options.onLayout(result.layout);
+      const limit = options.areaLimit();
+      cancel(({ area }) => area >= limit);
     } else if (result.status === 'impossible') {
-      impossible.add(length);
-      cancel((other) => other === length);
+      // A narrower layout would also fit here, so those are impossible too.
+      for (const other of shapes) if (other.length === shape.length && other.width <= shape.width) other.impossible = true;
+      cancel(({ impossible }) => impossible);
+      const smallest = openShapes()[0];
+      if (smallest) options.onMinimumArea?.(smallest.area);
     } else if (result.status === 'rejected' && ++rejections >= MAX_REJECTIONS) {
       throw new Error(`The solver keeps producing invalid layouts. The last one: ${result.reason}`);
     }
   };
-  const finished = () => openLengths().length === 0 || performance.now() >= end;
 
   const work = async () => {
-    while (!finished()) {
+    for (;;) {
       signal?.throwIfAborted();
-      const length = pickLength();
-      const attempt = tries.get(length) ?? 0;
-      tries.set(length, attempt + 1);
+      const open = openShapes();
+      if (open.length === 0 || performance.now() >= end) break;
+      const shape = pickShape(open);
+      const { width, length } = shape;
       const controller = new AbortController();
-      running.set(controller, length);
-      report();
       const job: LayoutJob = {
         kind: 'solve',
         plan,
-        size: { width: options.width, length, tunnelGap: options.tunnelGap },
+        size: { width, length, tunnelGap: options.tunnelGap },
         seed: seed++,
-        timeLimitMs: Math.min(FIRST_TRY_MS * 2 ** attempt, end - performance.now()),
+        timeLimitMs: Math.min(FIRST_TRY_MS * 2 ** shape.tries, end - performance.now()),
       };
+      shape.tries++;
+      shape.running++;
+      running.set(controller, shape);
       try {
-        handle(length, await runner.run(job, controller.signal));
+        handle(shape, await runner.run(job, controller.signal));
       } catch (error) {
         if (!controller.signal.aborted) throw error;
       } finally {
         running.delete(controller);
+        shape.running--;
       }
-      if (finished()) cancel(() => true);
     }
+    cancel(() => true);
   };
   const stop = () => cancel(() => true);
   signal?.addEventListener('abort', stop);
@@ -117,6 +148,11 @@ export async function searchLayout(plan: NetworkPlan, options: SearchOptions): P
     stop();
     signal?.removeEventListener('abort', stop);
   }
-  report();
-  return { layout: best, exhausted: openLengths().length === 0 };
+  return {
+    exhausted: openShapes().length === 0,
+    isShortest: ({ width, length }) => {
+      const shorter = shapes.filter((shape) => shape.width === width && shape.length < length);
+      return shorter.length === length - 1 && shorter.every(({ impossible }) => impossible);
+    },
+  };
 }

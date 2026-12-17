@@ -1,7 +1,7 @@
 import { CATALOG } from './catalog.generated.ts';
 import type { Guarantee } from './flow.ts';
 import type { RouteJob } from './layout/job.ts';
-import type { Layout } from './layout/layout.ts';
+import { areaOf, type Layout } from './layout/layout.ts';
 import { splitterCount } from './plan.ts';
 import type { LayoutRunner } from './runner.ts';
 import { searchLayout } from './search.ts';
@@ -31,8 +31,8 @@ export interface GenerateOptions {
 export interface GenerateProgress {
   /** The smallest balancer so far. It is complete and checked, so it is safe to use right away. */
   best: Balancer | null;
-  /** If the solver is running: the width it works on, and the shortest length it has not ruled out. */
-  solver: { width: number; minimumLength: number } | null;
+  /** The smallest area the solver has not ruled out for this splitter network, or 0 if it did not run. */
+  minimumArea: number;
 }
 
 export interface Balancer {
@@ -55,10 +55,12 @@ export class NoBalancerError extends Error {
   override name = 'NoBalancerError';
 }
 
-/** Larger networks were never solved within 20 minutes, so leave those to the router. */
-const MAX_SOLVER_SPLITTERS = 17;
+/** The solver rarely finds anything for larger networks, so leave those to the router. */
+const MAX_SOLVER_SPLITTERS = 12;
 /** Longest layout to ask the solver for; problems grow with the length. */
 const MAX_SOLVER_LENGTH = 60;
+/** Widest layout to ask the solver for, in tiles more than the belts side by side need. */
+const EXTRA_SOLVER_WIDTH = 4;
 const QUICK_MS = 5_000;
 
 /**
@@ -93,8 +95,8 @@ export async function generateBalancer(options: GenerateOptions): Promise<Balanc
   const solverPlan = goal === 'smallest' && plan && splitterCount(plan) <= MAX_SOLVER_SPLITTERS ? plan : null;
 
   let best: Balancer | null = null;
-  let solver: GenerateProgress['solver'] = null;
-  const report = () => onProgress?.({ best, solver });
+  let minimumArea = 0;
+  const report = () => onProgress?.({ best, minimumArea });
   const consider = (layout: Layout, splitters: number) => {
     if (layout.length > maxLength || (best && areaOf(layout) >= areaOf(best.layout))) return;
     best = { inputs, outputs, guarantee, tier, splitters, layout, provenShortest: false };
@@ -108,27 +110,26 @@ export async function generateBalancer(options: GenerateOptions): Promise<Balanc
 
   let provenShortest = false;
   if (solverPlan) {
-    const solverWidth = width ?? minimumWidth + (minimumWidth % 2);
-    const routerShare = Math.floor(runner.concurrency / 2);
+    const routerShare = Math.floor(runner.concurrency / 4);
     const solverDone = new AbortController();
     const search = async () => {
-      const longest = Math.min(maxLength, MAX_SOLVER_LENGTH, best ? Math.ceil(areaOf(best.layout) / solverWidth) - 1 : Infinity);
       const result = await searchLayout(solverPlan, {
-        width: solverWidth,
+        minWidth: minimumWidth,
+        maxWidth: Math.min(width ?? Infinity, minimumWidth + EXTRA_SOLVER_WIDTH),
+        maxLength: Math.min(maxLength, MAX_SOLVER_LENGTH),
+        areaLimit: () => (best ? areaOf(best.layout) : Infinity),
         tunnelGap,
-        maxLength: longest,
         timeLimitMs: end - performance.now(),
         seed,
         runner: { ...runner, concurrency: runner.concurrency - routerShare },
         signal,
-        onProgress({ layout, minimumLength }) {
-          solver = { width: solverWidth, minimumLength };
-          if (layout) consider(layout, splitterCount(solverPlan));
+        onLayout: (layout) => consider(layout, splitterCount(solverPlan)),
+        onMinimumArea(area) {
+          minimumArea = area;
           report();
         },
       });
-      if (result.layout) consider(result.layout, splitterCount(solverPlan));
-      provenShortest = result.exhausted && result.layout !== null && result.layout === best?.layout;
+      provenShortest = best !== null && result.isShortest(best.layout);
       if (result.exhausted) solverDone.abort();
     };
     const keepRouting =
@@ -155,8 +156,6 @@ export async function generateBalancer(options: GenerateOptions): Promise<Balanc
   }
   return { ...result, provenShortest };
 }
-
-const areaOf = ({ width, length }: Layout) => width * length;
 
 /** Runs router jobs in rounds. Every job uses another seed, and longer jobs find smaller layouts. */
 class Router {

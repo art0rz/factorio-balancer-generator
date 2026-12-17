@@ -27,7 +27,9 @@ test('prints JSON and can be quiet', async () => {
 test('explains bad input', async () => {
   expect(await run('1', '1')).toMatchObject({ code: 1, stdout: '', stderr: 'error: A single belt needs no balancer\n' });
   expect((await run('4', 'x')).stderr).toContain('whole number');
-  expect((await run('4', '4', '--max-length', '3')).stderr).toContain('No 4→4 layout found that is at most 3 long');
+  expect((await run('4', '4', '--width', '4', '--max-length', '3')).stderr).toContain(
+    'No 4→4 layout found that is at most 4 wide and 3 long',
+  );
 }, 60_000);
 
 test('makes sizes that the solver cannot handle', async () => {

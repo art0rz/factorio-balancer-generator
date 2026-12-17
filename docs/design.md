@@ -80,7 +80,7 @@ Sizes of some layouts, as width×length. Results vary with the seed: four runs o
 
 | Balancer | Splitters | One thread, 5 s | Default: 15 threads, 60 s |
 | --- | --- | --- | --- |
-| 4→4 | 4 | 5×5 | 5×5 |
+| 4→4 | 4 | 8×3 | 8×3 |
 | 8→8 | 12 | 9×15 | 8×11 |
 | 7→5 | 21 | 12×32 | 11×27 |
 | 9→9 | 27 | 18×46 | 20×31 |
@@ -101,8 +101,20 @@ Lessons that shaped the code:
 - **WebAssembly for the two slowest loops.** Measuring a placement and testing a network are written in AssemblyScript, and run 2 to 4 and 3 to 6 times faster than the same code in TypeScript. The flow check gains from testing 8 loads at once. With the same time limit, layouts became 3% (16→16) to 31% (12→9) smaller, on average over 24 seeds. C was only 10 to 45% faster than AssemblyScript in an experiment, and 32-bit numbers would double the speed of the flow check but are less precise.
 - **No GPU.** It would suit only the flow check, because the router and the solver work in dependent steps. It has no 64-bit numbers in browsers either.
 - **Networks with fewer belt colours are much faster to solve**, even with the same number of splitters. The catalog prefers them.
-- **Odd widths are hard for the solver**, so it gets an even width by default.
+- **Extra width helps the solver.** It first used one width: the number of belts, rounded up to even. Many networks fit in less space with 2 to 4 more columns, and odd widths work as well. Now it tries all of them, with every third try on the two narrowest. On 14 sizes of 4 to 8 belts, that made layouts about 8% smaller in the same 20 seconds. Trying the narrow ones last looked just as good on average, but made sizes such as 5→4 and 8→2 worse.
+- **Judge search settings by averages over seeds.** A lucky layout can be half the usual size. Blue 4→5 once took 84 tiles, against 143 on average over six other seeds.
+- **The solver stops at 12 splitters.** For networks of 13 to 17, it found something in 2 of 68 tries of 100 seconds, and the router alone made slightly smaller layouts.
 - **Redundant clauses matter.** Rules for unused splitter sides are only added when a network has some; always adding them halved the number of seeds that solved 5→5 within a minute.
+
+**Compared with a popular blueprint book.** "The Complete Belt Series" (Factorio Prints, 2017) has every size up to 8→8 for each tier. Each design was traced to its network and tested like ours. Areas are without the plain belts at both ends, and ours had 20 seconds on 12 threads.
+
+| | Yellow | Blue |
+| --- | --- | --- |
+| Book designs that pass our "balanced" check | 36 of 64 | 38 of 64 |
+| Of those: ours smaller / same / larger | 14 / 13 / 9 | 17 / 14 / 7 |
+| Typical area, ours compared with the book | 5% less | 9% less |
+
+Where the book is larger, it usually has more splitters. Where ours is larger, such as 5→5 and 7→7, the networks have about the same number of splitters and the book packs them tighter. The other designs in the book have uneven outputs, or lose speed when some inputs are empty. Ours are usually larger there, because they must pass the check.
 
 Known limitations:
 
@@ -132,7 +144,7 @@ Core modules, in `packages/core/src`:
 - **`synthesize`**, **`plan`**, **`catalog.generated`**: search for small networks, find interchangeable belts, and the stored results up to 8→8.
 - **`layout/placement`**, **`layout/channels`**, **`layout/route`**: the router. **`layout/measurer`** measures placements in WebAssembly; `channels` makes the final layout.
 - **`assembly`**, **`assembly.generated`**: load the WebAssembly, which is stored in the code as text, so that there are no extra files to serve. The source is in `packages/core/assembly`. Both parts have a TypeScript twin, and tests compare the two.
-- **`layout/encode`**, **`layout/solver`**, **`search`**: the SAT encoding, the solver interface, and which lengths to try when.
+- **`layout/encode`**, **`layout/solver`**, **`search`**: the SAT encoding, the solver interface, and which widths and lengths to try when.
 - **`layout/trace`**, **`layout/job`**: the independent check, and the jobs that workers run.
 - **`generate`**, **`runner`**: divides the time between router and solver, and the worker pool.
 - **`blueprint`**, **`render`**: output.
@@ -167,7 +179,7 @@ If no known construction passes the checks, synthesis falls back to the universa
 
 ### Solver
 
-Fix a grid size, encode it, solve it. Try several lengths at once in separate workers. An "unsatisfiable" answer proves that this network does not fit that size under the encoding's assumptions. Only sizes with fewer tiles than the router's layout are tried.
+Fix a grid size, encode it, solve it. Try several widths and lengths at once in separate workers. An "unsatisfiable" answer proves that this network does not fit that size under the encoding's assumptions. Only sizes with fewer tiles than the router's layout are tried.
 
 Each tile has variables for direction, belt/underground/splitter type and which network connection it carries. Rules cover continuity, underground length and crossing, unwanted side-loading, and each network splitter being placed exactly once.
 

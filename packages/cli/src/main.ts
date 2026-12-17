@@ -86,12 +86,9 @@ async function run(inputs: number, outputs: number, options: CliOptions): Promis
 
 function createProgressPrinter(): (progress: GenerateProgress) => void {
   let last = '';
-  return ({ best, solver }) => {
+  return ({ best, minimumArea }) => {
     const found = best ? `Smallest so far: ${best.layout.width}×${best.layout.length}` : 'Making a first layout';
-    const line =
-      solver && solver.minimumLength > 1
-        ? `${found} (at width ${solver.width}, the length must be at least ${solver.minimumLength})`
-        : found;
+    const line = minimumArea > 1 ? `${found} (nothing below ${minimumArea} tiles for these splitters)` : found;
     if (line !== last) console.error(line);
     last = line;
   };

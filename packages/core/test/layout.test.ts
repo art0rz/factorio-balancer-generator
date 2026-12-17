@@ -4,7 +4,7 @@ import { CATALOG } from '../src/catalog.generated.ts';
 import { meetsGuarantee } from '../src/flow.ts';
 import { type Balancer, generateBalancer, NoBalancerError } from '../src/generate.ts';
 import { checkLayout, runLayoutJob } from '../src/layout/job.ts';
-import { DIRECTIONS, type Entity, type Layout } from '../src/layout/layout.ts';
+import { areaOf, DIRECTIONS, type Entity, type Layout, splitterTiles, trimSides } from '../src/layout/layout.ts';
 import { traceLayout } from '../src/layout/trace.ts';
 import { createNodeRunner } from '../src/node.ts';
 import { createInlineRunner } from '../src/runner.ts';
@@ -119,6 +119,34 @@ describe('generateBalancer', () => {
     }
   }, 60_000);
 
+  test('uses more width when that makes a smaller layout', async () => {
+    const runner = createNodeRunner();
+    try {
+      const narrow = await generateBalancer({ inputs: 4, outputs: 3, width: 4, timeLimitMs: 10_000, runner });
+      const free = await generateBalancer({ inputs: 4, outputs: 3, timeLimitMs: 10_000, runner });
+      expect(narrow.layout.width).toBe(4);
+      expect(free.layout.width).toBeGreaterThan(4);
+      expect(areaOf(free.layout)).toBeLessThan(areaOf(narrow.layout));
+    } finally {
+      runner.dispose();
+    }
+  }, 60_000);
+
+  test('never goes over the width limit', async () => {
+    const runner = createNodeRunner();
+    try {
+      const { layout } = await generateBalancer({ inputs: 2, outputs: 6, width: 7, runner });
+      expect(layout.width).toBeLessThanOrEqual(7);
+      for (const entity of layout.entities)
+        for (const [x] of entity.kind === 'splitter' ? splitterTiles(entity) : [[entity.x]]) {
+          expect(x).toBeGreaterThanOrEqual(0);
+          expect(x).toBeLessThan(layout.width);
+        }
+    } finally {
+      runner.dispose();
+    }
+  }, 90_000);
+
   test('reports every improvement as a complete balancer', async () => {
     const seen: Balancer[] = [];
     const result = await generateBalancer({
@@ -162,7 +190,9 @@ describe('generateBalancer', () => {
   );
 
   test('reports when nothing fits', async () => {
-    await expect(generateBalancer({ inputs: 4, outputs: 4, maxLength: 3, runner: createInlineRunner() })).rejects.toThrow(NoBalancerError);
+    await expect(generateBalancer({ inputs: 4, outputs: 4, width: 4, maxLength: 3, runner: createInlineRunner() })).rejects.toThrow(
+      NoBalancerError,
+    );
   }, 60_000);
 
   test('stops when aborted', async () => {
@@ -192,6 +222,20 @@ describe('generateBalancer', () => {
     await expect(generateBalancer({ inputs: 1, outputs: 1, runner })).rejects.toThrow(RangeError);
     await expect(generateBalancer({ inputs: 4, outputs: 4, width: 3, runner })).rejects.toThrow(RangeError);
     await expect(generateBalancer({ inputs: 0, outputs: 2, runner })).rejects.toThrow(RangeError);
+  });
+});
+
+describe('trimSides', () => {
+  test('removes empty columns and keeps the network', () => {
+    const wide = layoutOf(5, 1, [2, 3], [entity('splitter', 3, 0, 2)]);
+    const layout = trimSides(wide);
+    expect(layout).toMatchObject({ width: 2, length: 1, inputColumns: [0, 1], outputColumns: [0, 1] });
+    expect(traceLayout(layout).network).toEqual(traceLayout(wide).network);
+  });
+
+  test('leaves a layout without empty sides alone', () => {
+    const layout = layoutOf(2, 1, [0, 1], [entity('splitter', 1, 0, 2)]);
+    expect(trimSides(layout)).toEqual(layout);
   });
 });
 
