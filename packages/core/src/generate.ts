@@ -47,7 +47,8 @@ export interface Balancer {
 }
 
 /** A short name, such as "4→3 balancer (throughput-unlimited)". */
-export const balancerName = ({ inputs, outputs, guarantee }: Balancer) => `${inputs}→${outputs} balancer${guarantee === 'balanced' ? '' : ` (${guarantee})`}`;
+export const balancerName = ({ inputs, outputs, guarantee }: Balancer) =>
+  `${inputs}→${outputs} balancer${guarantee === 'balanced' ? '' : ` (${guarantee})`}`;
 
 /** No balancer fits in the given width and length. */
 export class NoBalancerError extends Error {
@@ -65,8 +66,23 @@ const QUICK_MS = 5_000;
  * The remaining time goes to the router, for smaller ones, and for small networks to a solver.
  */
 export async function generateBalancer(options: GenerateOptions): Promise<Balancer> {
-  const { inputs, outputs, runner, guarantee = 'balanced', tier = 'yellow', goal = 'smallest', seed = 1, width, maxLength = Infinity, timeLimitMs = 60_000, signal, onProgress } = options;
-  for (const [name, value] of Object.entries({ inputs, outputs, width, maxLength })) if (value !== undefined && value !== Infinity && (!Number.isInteger(value) || value < 1)) throw new RangeError(`${name} must be a whole number of at least 1`);
+  const {
+    inputs,
+    outputs,
+    runner,
+    guarantee = 'balanced',
+    tier = 'yellow',
+    goal = 'smallest',
+    seed = 1,
+    width,
+    maxLength = Infinity,
+    timeLimitMs = 60_000,
+    signal,
+    onProgress,
+  } = options;
+  for (const [name, value] of Object.entries({ inputs, outputs, width, maxLength }))
+    if (value !== undefined && value !== Infinity && (!Number.isInteger(value) || value < 1))
+      throw new RangeError(`${name} must be a whole number of at least 1`);
   if (inputs === 1 && outputs === 1) throw new RangeError('A single belt needs no balancer');
   const minimumWidth = Math.max(inputs, outputs);
   if (width !== undefined && width < minimumWidth) throw new RangeError(`width must be at least ${minimumWidth}`);
@@ -115,11 +131,17 @@ export async function generateBalancer(options: GenerateOptions): Promise<Balanc
       provenShortest = result.exhausted && result.layout !== null && result.layout === best?.layout;
       if (result.exhausted) solverDone.abort();
     };
-    const keepRouting = routerShare === 0 ? null : router.rounds(firstRound * 2, end, routerShare, signal ? AbortSignal.any([signal, solverDone.signal]) : solverDone.signal);
+    const keepRouting =
+      routerShare === 0
+        ? null
+        : router.rounds(firstRound * 2, end, routerShare, signal ? AbortSignal.any([signal, solverDone.signal]) : solverDone.signal);
     try {
-      await Promise.all([search(), keepRouting?.catch((error: unknown) => {
-        if (!solverDone.signal.aborted) throw error;
-      })]);
+      await Promise.all([
+        search(),
+        keepRouting?.catch((error: unknown) => {
+          if (!solverDone.signal.aborted) throw error;
+        }),
+      ]);
     } finally {
       solverDone.abort();
     }

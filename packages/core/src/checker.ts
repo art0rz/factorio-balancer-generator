@@ -2,10 +2,11 @@
  * Finds out quickly whether a candidate network works, by testing several loads at once. The search
  * uses this; `meetsGuarantee` in flow.ts makes the same tests one by one to judge the final result.
  */
-import { loadAssembly } from './assembly.ts';
+
 import { CHECKER } from './assembly.generated.ts';
-import { canTestEveryCombination, setRandom, type Guarantee } from './flow.ts';
-import { NONE, type Network } from './network.ts';
+import { loadAssembly } from './assembly.ts';
+import { canTestEveryCombination, type Guarantee, setRandom } from './flow.ts';
+import { type Network, NONE } from './network.ts';
 import { createRng, type Rng } from './random.ts';
 
 /** See assembly/checker.ts. */
@@ -78,7 +79,9 @@ class LoadedNetwork {
   testSwitches(broken: Fault['broken']): Fault | null {
     const combination = this.wasm.testSwitches(broken === 'throughput');
     if (combination < 0) return null;
-    const bits = Float64Array.from({ length: this.size }, (_, i) => (i >= this.inputs && broken === 'balance' ? 1 : (combination >> i) & 1));
+    const bits = Float64Array.from({ length: this.size }, (_, i) =>
+      i >= this.inputs && broken === 'balance' ? 1 : (combination >> i) & 1,
+    );
     return { supply: bits.slice(0, this.inputs), demand: bits.slice(this.inputs), broken };
   }
 
@@ -132,7 +135,10 @@ export function findFault(network: Network, guarantee: Guarantee, seed = 1): Fau
   const { inputs, outputs } = network;
   const loaded = new LoadedNetwork(network);
   const canTestEveryInput = canTestEveryCombination(inputs.length, outputs.length, 'balanced');
-  const fault = loaded.testRandomLoads(guarantee, rng, canTestEveryInput ? 200 : 2200) ?? (canTestEveryInput ? loaded.testSwitches('balance') : null);
+  const fault =
+    loaded.testRandomLoads(guarantee, rng, canTestEveryInput ? 200 : 2200) ?? (canTestEveryInput ? loaded.testSwitches('balance') : null);
   if (fault || guarantee === 'balanced') return fault;
-  return canTestEveryCombination(inputs.length, outputs.length, guarantee) ? loaded.testSwitches('throughput') : loaded.testRandomLoads(guarantee, rng, 2000);
+  return canTestEveryCombination(inputs.length, outputs.length, guarantee)
+    ? loaded.testSwitches('throughput')
+    : loaded.testRandomLoads(guarantee, rng, 2000);
 }

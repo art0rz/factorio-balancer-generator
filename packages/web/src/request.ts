@@ -1,4 +1,4 @@
-import { TIERS, type Guarantee, type Tier } from '@factorio-balancer/core';
+import { type Guarantee, TIERS, type Tier } from '@factorio-balancer/core';
 
 /** What the form asks for. It is also kept in the address, so a link reproduces the form. */
 export interface Request {
@@ -12,7 +12,15 @@ export interface Request {
   length: number | null;
 }
 
-export const DEFAULT_REQUEST: Request = { inputs: 4, outputs: 4, tier: 'yellow', guarantee: 'balanced', seconds: 30, width: null, length: null };
+export const DEFAULT_REQUEST: Request = {
+  inputs: 4,
+  outputs: 4,
+  tier: 'yellow',
+  guarantee: 'balanced',
+  seconds: 30,
+  width: null,
+  length: null,
+};
 export const SEARCH_TIMES = [5, 30, 60, 300];
 
 const wholeNumber = (text: string | null) => (text !== null && /^[1-9]\d*$/.test(text.trim()) ? Number(text) : null);
@@ -60,6 +68,7 @@ export function readNumbers(text: Record<Problem['field'], string>): Pick<Reques
   if (width === null && text.width.trim() !== '') return { field: 'width', message: 'Enter a width of 1 or more, or leave it empty.' };
   if (length === null && text.length.trim() !== '') return { field: 'length', message: 'Enter a length of 1 or more, or leave it empty.' };
   const widest = Math.max(inputs, outputs);
-  if (width !== null && width < widest) return { field: 'width', message: `${widest} belts side by side need a width of at least ${widest}.` };
+  if (width !== null && width < widest)
+    return { field: 'width', message: `${widest} belts side by side need a width of at least ${widest}.` };
   return { inputs, outputs, width, length };
 }

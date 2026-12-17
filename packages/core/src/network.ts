@@ -111,7 +111,10 @@ export function buildUniversalNetwork(inputs: number, outputs: number): Network 
   const halves = starts.map((arc) => builder.splitter(arc, NONE));
   const merged = [0, 1].map((half) => {
     const loops = starts.map(() => builder.arc());
-    const ends = benes(builder, halves.flatMap((pair, i) => [pair[half], loops[i]]));
+    const ends = benes(
+      builder,
+      halves.flatMap((pair, i) => [pair[half], loops[i]]),
+    );
     for (const { out } of builder.splitters) {
       for (const side of [0, 1]) {
         const end = ends.indexOf(out[side]);
@@ -144,7 +147,10 @@ export function connectInSeries(first: Network, second: Network): Network | null
   };
   return normalize({
     arcCount: first.arcCount + second.arcCount,
-    splitters: [...first.splitters, ...second.splitters.map((s): Splitter => ({ in: [shift(s.in[0]), shift(s.in[1])], out: [shift(s.out[0]), shift(s.out[1])] }))],
+    splitters: [
+      ...first.splitters,
+      ...second.splitters.map((s): Splitter => ({ in: [shift(s.in[0]), shift(s.in[1])], out: [shift(s.out[0]), shift(s.out[1])] })),
+    ],
     inputs: first.inputs,
     outputs: second.outputs.map(shift),
   });
@@ -204,7 +210,7 @@ function joinArcs(splitters: Splitter[], outputs: number[], from: number, to: nu
  * Returns null when an input or output is cut off, or an input runs straight to an output.
  */
 export function normalize(network: Network): Network | null {
-  let splitters = network.splitters.map(cloneSplitter);
+  const splitters = network.splitters.map(cloneSplitter);
   const inputs = [...network.inputs];
   const outputs = [...network.outputs];
 
@@ -215,14 +221,21 @@ export function normalize(network: Network): Network | null {
     const consumed = new Set([...outputs, ...splitters.flatMap((s) => s.in)]);
     for (const s of splitters) {
       for (const side of [0, 1]) {
-        if (s.in[side] !== NONE && !reached.has(s.in[side])) (s.in[side] = NONE), (changed = true);
-        if (s.out[side] !== NONE && !(reached.has(s.out[side]) && consumed.has(s.out[side])))
-          (s.out[side] = NONE), (changed = true);
+        if (s.in[side] !== NONE && !reached.has(s.in[side])) {
+          s.in[side] = NONE;
+          changed = true;
+        }
+        if (s.out[side] !== NONE && !(reached.has(s.out[side]) && consumed.has(s.out[side]))) {
+          s.out[side] = NONE;
+          changed = true;
+        }
       }
     }
     if (inputs.some((arc) => !consumed.has(arc)) || outputs.some((arc) => !reached.has(arc))) return null;
 
-    const index = splitters.findIndex((s) => countConnected(s.in) === 0 || countConnected(s.out) === 0 || (countConnected(s.in) === 1 && countConnected(s.out) === 1));
+    const index = splitters.findIndex(
+      (s) => countConnected(s.in) === 0 || countConnected(s.out) === 0 || (countConnected(s.in) === 1 && countConnected(s.out) === 1),
+    );
     if (index >= 0) {
       const [removed] = splitters.splice(index, 1);
       const from = Math.max(...removed.in);

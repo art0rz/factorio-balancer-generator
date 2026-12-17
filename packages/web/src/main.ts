@@ -1,11 +1,20 @@
 import '@fontsource/titillium-web/400.css';
 import '@fontsource/titillium-web/600.css';
 import './style.css';
-import { balancerName, browserWorker, createWorkerRunner, generateBalancer, NoBalancerError, type Balancer, type Guarantee, type Tier } from '@factorio-balancer/core';
+import {
+  type Balancer,
+  balancerName,
+  browserWorker,
+  createWorkerRunner,
+  type Guarantee,
+  generateBalancer,
+  NoBalancerError,
+  type Tier,
+} from '@factorio-balancer/core';
 import { editorLink } from './editor.ts';
 import { Feed } from './feed.ts';
 import { listMaterials } from './materials.ts';
-import { formatRequest, parseRequest, readNumbers, type Request } from './request.ts';
+import { formatRequest, parseRequest, type Request, readNumbers } from './request.ts';
 import { Viewer } from './viewer.ts';
 
 const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -41,7 +50,9 @@ function encode(balancer: Balancer): Promise<string> {
   const done = new AbortController();
   return new Promise<string>((resolve, reject) => {
     port1.onmessage = ({ data }: MessageEvent<string>) => resolve(data);
-    encoder.addEventListener('error', ({ message }) => reject(new Error(message || 'The blueprint worker failed')), { signal: done.signal });
+    encoder.addEventListener('error', ({ message }) => reject(new Error(message || 'The blueprint worker failed')), {
+      signal: done.signal,
+    });
     encoder.postMessage(balancer, [port2]);
   }).finally(() => {
     done.abort();
@@ -56,13 +67,19 @@ let clock: ReturnType<typeof setInterval> | undefined;
 function fillForm(request: Request): void {
   for (const [name, input] of Object.entries(fields)) input.value = String(request[name as keyof typeof fields] ?? '');
   seconds.value = String(request.seconds);
-  for (const name of ['tier', 'guarantee'] as const) form.querySelector<HTMLInputElement>(`[name=${name}][value=${request[name]}]`)!.checked = true;
+  for (const name of ['tier', 'guarantee'] as const)
+    form.querySelector<HTMLInputElement>(`[name=${name}][value=${request[name]}]`)!.checked = true;
   element<HTMLDetailsElement>('limits').open = request.width !== null || request.length !== null;
 }
 
 /** Null if something is wrong; the page then says what. */
 function readForm(): Request | null {
-  const numbers = readNumbers({ inputs: fields.inputs.value, outputs: fields.outputs.value, width: fields.width.value, length: fields.length.value });
+  const numbers = readNumbers({
+    inputs: fields.inputs.value,
+    outputs: fields.outputs.value,
+    width: fields.width.value,
+    length: fields.length.value,
+  });
   const wrong = 'field' in numbers ? numbers : null;
   for (const [name, input] of Object.entries(fields)) input.toggleAttribute('aria-invalid', name === wrong?.field);
   problem.hidden = !wrong;

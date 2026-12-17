@@ -5,7 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content="Generate Factorio belt balancers of any size and copy them as blueprints." />
     <meta name="color-scheme" content="dark" />
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%232b2c2d'/><path d='M3 4l5 4 5-4v3.500l-5 4-5-4z' fill='%23e2b13c'/></svg>" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%232b2c2d'/><path d='M3 4l5 4 5-4v3.500l-5 4-5-4z' fill='%23e2b13c'/></svg>"
+    />
     <title>Factorio balancer generator</title>
   </head>
   <body>
@@ -99,6 +102,7 @@
         <div class="blueprint">
           <input id="blueprint" readonly spellcheck="false" aria-label="Blueprint string" />
           <button id="copy" class="primary" type="button">Copy blueprint</button>
+          <!-- biome-ignore lint/a11y/useValidAnchor: main.ts sets the address -->
           <a id="editor" class="button" target="_blank" rel="noreferrer">Open in editor</a>
         </div>
         <ul id="materials" aria-label="Materials"></ul>
@@ -113,9 +117,10 @@
             <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
           </div>
         </div>
-        <div id="viewport" tabindex="0" aria-label="Scrollable layout">
+        <!-- biome-ignore lint/a11y/noNoninteractiveTabindex: makes it possible to scroll with the keyboard -->
+        <section id="viewport" tabindex="0" aria-label="Scrollable layout">
           <div id="sheet"><canvas id="canvas" role="img"></canvas></div>
-        </div>
+        </section>
       </section>
     </main>
     <script type="module" src="/src/main.ts"></script>

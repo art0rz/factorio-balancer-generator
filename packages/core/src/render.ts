@@ -1,4 +1,4 @@
-import { splitterTiles, type Layout } from './layout/layout.ts';
+import { type Layout, splitterTiles } from './layout/layout.ts';
 
 const ARROWS = '↑→↓←';
 

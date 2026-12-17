@@ -78,10 +78,18 @@ export function init(arcs: i32, splitters: i32, newInputs: i32, newOutputs: i32)
   if (missing > 0 && memory.grow(missing) < 0) unreachable();
 }
 
-export function portsAt(): usize { return ports; }
-export function inputsAt(): usize { return inputs; }
-export function outputsAt(): usize { return outputs; }
-export function loadsAt(): usize { return loads; }
+export function portsAt(): usize {
+  return ports;
+}
+export function inputsAt(): usize {
+  return inputs;
+}
+export function outputsAt(): usize {
+  return outputs;
+}
+export function loadsAt(): usize {
+  return loads;
+}
 
 /**
  * Tests the first `count` loads of the list. Returns the index of one that goes wrong, or -1. With
@@ -119,7 +127,7 @@ function test(first: i32, end: i32, throughput: bool, switches: bool): i32 {
     else compareOutputs();
     for (let lane = 0; lane < LANES; lane++) {
       const load = loadOf[lane];
-      if (load == FREE) continue;
+      if (load === FREE) continue;
       let isReached: bool;
       if (throughput) isReached = abs(at(total, lane) - at(expected, lane)) < TOLERANCE;
       else {
@@ -138,14 +146,16 @@ function test(first: i32, end: i32, throughput: bool, switches: bool): i32 {
   return -1;
 }
 
-// @ts-ignore: decorator
-@inline function at(row: usize, lane: i32): f64 { return load<f64>(row + (<usize>lane << 3)); }
-// @ts-ignore: decorator
-@inline function arcAt(list: usize, i: i32): usize { return <usize>load<i32>(list + (<usize>i << 2)) * ROW; }
+function at(row: usize, lane: i32): f64 {
+  return load<f64>(row + ((<usize>lane) << 3));
+}
+function arcAt(list: usize, i: i32): usize {
+  return <usize>load<i32>(list + ((<usize>i) << 2)) * ROW;
+}
 
 /** Starts a load from empty belts. */
 function fillLane(lane: i32, index: i32, throughput: bool, switches: bool): void {
-  const column = <usize>lane << 3;
+  const column = (<usize>lane) << 3;
   for (let arc: usize = 0, last = <usize>arcCount * ROW; arc < last; arc += ROW) {
     store<f64>(offer + arc + column, 0);
     store<f64>(accept + arc + column, 1);
@@ -170,8 +180,7 @@ function fillLane(lane: i32, index: i32, throughput: bool, switches: bool): void
 }
 
 /** An even split, or more to one side if the other cannot take its half. */
-// @ts-ignore: decorator
-@inline function share(sum: v128, other: v128): v128 {
+function share(sum: v128, other: v128): v128 {
   return f64x2.pmin(f64x2.splat(1), f64x2.pmax(f64x2.mul(sum, f64x2.splat(0.5)), f64x2.sub(sum, other)));
 }
 
@@ -184,10 +193,10 @@ function step(): void {
     const b = <usize>load<i32>(port, 4) * ROW;
     const c = <usize>load<i32>(port, 8) * ROW;
     const d = <usize>load<i32>(port, 12) * ROW;
-    const toA = a == unused ? unused + ROW : a;
-    const toB = b == unused ? unused + ROW : b;
-    const toC = c == unused ? unused + ROW : c;
-    const toD = d == unused ? unused + ROW : d;
+    const toA = a === unused ? unused + ROW : a;
+    const toB = b === unused ? unused + ROW : b;
+    const toC = c === unused ? unused + ROW : c;
+    const toD = d === unused ? unused + ROW : d;
     for (let pair: usize = 0; pair < ROW; pair += PAIR) {
       const offerA = v128.load(offer + a + pair);
       const offerB = v128.load(offer + b + pair);
@@ -200,10 +209,10 @@ function step(): void {
       const nextD = share(offered, acceptC);
       const nextA = share(accepted, offerB);
       const nextB = share(accepted, offerA);
-      if (c != unused) largest = f64x2.pmax(largest, f64x2.sub(nextC, v128.load(offer + c + pair)));
-      if (d != unused) largest = f64x2.pmax(largest, f64x2.sub(nextD, v128.load(offer + d + pair)));
-      if (a != unused) largest = f64x2.pmax(largest, f64x2.sub(v128.load(accept + a + pair), nextA));
-      if (b != unused) largest = f64x2.pmax(largest, f64x2.sub(v128.load(accept + b + pair), nextB));
+      if (c !== unused) largest = f64x2.pmax(largest, f64x2.sub(nextC, v128.load(offer + c + pair)));
+      if (d !== unused) largest = f64x2.pmax(largest, f64x2.sub(nextD, v128.load(offer + d + pair)));
+      if (a !== unused) largest = f64x2.pmax(largest, f64x2.sub(v128.load(accept + a + pair), nextA));
+      if (b !== unused) largest = f64x2.pmax(largest, f64x2.sub(v128.load(accept + b + pair), nextB));
       v128.store(change + pair, largest);
       v128.store(offer + toC + pair, nextC);
       v128.store(offer + toD + pair, nextD);
@@ -232,7 +241,8 @@ function compareOutputs(): void {
 function addOutputs(): void {
   for (let pair: usize = 0; pair < ROW; pair += PAIR) {
     let sum = f64x2.splat(0);
-    for (let i = 0; i < outputCount; i++) sum = f64x2.add(sum, f64x2.pmin(v128.load(offer + arcAt(outputs, i) + pair), v128.load(demand + <usize>i * ROW + pair)));
+    for (let i = 0; i < outputCount; i++)
+      sum = f64x2.add(sum, f64x2.pmin(v128.load(offer + arcAt(outputs, i) + pair), v128.load(demand + <usize>i * ROW + pair)));
     v128.store(total + pair, sum);
   }
 }

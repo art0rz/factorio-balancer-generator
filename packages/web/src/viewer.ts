@@ -1,5 +1,5 @@
 import type { Layout } from '@factorio-balancer/core';
-import { draw, MARGIN, prepareDrawing, type Colours, type Drawing } from './drawing.ts';
+import { type Colours, type Drawing, draw, MARGIN, prepareDrawing } from './drawing.ts';
 
 const SMALLEST_TILE = 4;
 const LARGEST_TILE = 64;

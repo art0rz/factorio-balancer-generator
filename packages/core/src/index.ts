@@ -1,8 +1,8 @@
-export { decodeBlueprint, encodeBlueprint, toBlueprint, type Blueprint, type BlueprintEntity } from './blueprint.ts';
-export { meetsGuarantee, steadyState, type Guarantee } from './flow.ts';
-export { balancerName, generateBalancer, NoBalancerError, type Balancer, type GenerateOptions, type GenerateProgress } from './generate.ts';
+export { type Blueprint, type BlueprintEntity, decodeBlueprint, encodeBlueprint, toBlueprint } from './blueprint.ts';
+export { type Guarantee, meetsGuarantee, steadyState } from './flow.ts';
+export { type Balancer, balancerName, type GenerateOptions, type GenerateProgress, generateBalancer, NoBalancerError } from './generate.ts';
 export type { LayoutJob, LayoutJobResult } from './layout/job.ts';
-export { splitterTiles, type Direction, type Entity, type EntityKind, type Layout } from './layout/layout.ts';
+export { type Direction, type Entity, type EntityKind, type Layout, splitterTiles } from './layout/layout.ts';
 export { LayoutError, traceLayout } from './layout/trace.ts';
 export type { Network, Splitter } from './network.ts';
 export { renderLayout } from './render.ts';

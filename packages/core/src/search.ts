@@ -91,7 +91,13 @@ export async function searchLayout(plan: NetworkPlan, options: SearchOptions): P
       const controller = new AbortController();
       running.set(controller, length);
       report();
-      const job: LayoutJob = { kind: 'solve', plan, size: { width: options.width, length, tunnelGap: options.tunnelGap }, seed: seed++, timeLimitMs: Math.min(FIRST_TRY_MS * 2 ** attempt, end - performance.now()) };
+      const job: LayoutJob = {
+        kind: 'solve',
+        plan,
+        size: { width: options.width, length, tunnelGap: options.tunnelGap },
+        seed: seed++,
+        timeLimitMs: Math.min(FIRST_TRY_MS * 2 ** attempt, end - performance.now()),
+      };
       try {
         handle(length, await runner.run(job, controller.signal));
       } catch (error) {

@@ -2,7 +2,7 @@
  * Where the router puts things: the splitters in rows, with every longer belt given a column in
  * each row that it passes. Row 0 holds the inputs and the last row the outputs.
  */
-import { NONE, type Network } from '../network.ts';
+import { type Network, NONE } from '../network.ts';
 import type { Rng } from '../random.ts';
 
 export const EMPTY = 0;
@@ -177,7 +177,9 @@ export function assignRows(network: Network, ends: Ends, rng: Rng): number[] {
       if (placed[i]) continue;
       // Suppliers that are still missing would have to run backwards. Prefer splitters with some supply.
       const supplies = network.splitters[i].in.filter((arc) => arc !== NONE);
-      const missing = supplies.filter((arc) => ends.producer[arc] !== NONE && ends.producer[arc] !== i && !placed[ends.producer[arc]]).length;
+      const missing = supplies.filter(
+        (arc) => ends.producer[arc] !== NONE && ends.producer[arc] !== i && !placed[ends.producer[arc]],
+      ).length;
       const score = missing + (missing === supplies.length ? 10 : 0);
       if (score < fewest) [fewest, candidates] = [score, []];
       if (score === fewest) candidates.push(i);
@@ -248,7 +250,10 @@ export function createPlacement(network: Network, ends: Ends, rows: readonly num
   });
 
   const start = Math.floor((width - network.inputs.length) / 2);
-  fill(0, network.inputs.map((arc, i) => belt(arc, NONE, arc, start + i)));
+  fill(
+    0,
+    network.inputs.map((arc, i) => belt(arc, NONE, arc, start + i)),
+  );
   for (let row = 1; row < placement.rowCount - 1; row++) {
     const items = passing[row].map((arc) => belt(arc, arc, arc, column[arc]));
     rows.forEach((splitterRow, i) => {
@@ -272,7 +277,10 @@ export function createPlacement(network: Network, ends: Ends, rows: readonly num
   }
   const end = Math.floor((width - network.outputs.length) / 2);
   const outputs = [...network.outputs].sort((a, b) => column[a] - column[b]);
-  fill(placement.rowCount - 1, outputs.map((arc, i) => belt(arc, arc, NONE, end + i)));
+  fill(
+    placement.rowCount - 1,
+    outputs.map((arc, i) => belt(arc, arc, NONE, end + i)),
+  );
   return placement;
 }
 
@@ -305,7 +313,8 @@ export function mutate(placement: Placement, rng: Rng): boolean {
     return true;
   }
   if (choice < 0.7) return shiftPart(placement, row, x, rng.int(2) === 0);
-  const isPair = (column: number) => column >= 0 && column + 1 < width && kind[at(column)] !== SPLITTER_EAST && kind[at(column + 1)] !== SPLITTER_WEST;
+  const isPair = (column: number) =>
+    column >= 0 && column + 1 < width && kind[at(column)] !== SPLITTER_EAST && kind[at(column + 1)] !== SPLITTER_WEST;
   if (Math.abs(x - other) < 2) return Math.abs(x - other) === 1 && slideSplitter(placement, row, Math.min(x, other));
   if (!isPair(x) || !isPair(other)) return false;
   placement.swap(at(x), at(other));
@@ -377,7 +386,8 @@ function moveToOtherRow(placement: Placement, rng: Rng): boolean {
   arcs.forEach((arc, i) => {
     for (let row = before[i][0]; row <= before[i][1]; row++) {
       if (contains(after[i], row)) continue;
-      for (let tile = row * width; tile < (row + 1) * width; tile++) if (kind[tile] === BELT && north[tile] === arc && south[tile] === arc) placement.clear(tile);
+      for (let tile = row * width; tile < (row + 1) * width; tile++)
+        if (kind[tile] === BELT && north[tile] === arc && south[tile] === arc) placement.clear(tile);
     }
   });
 

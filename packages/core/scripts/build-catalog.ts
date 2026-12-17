@@ -7,7 +7,7 @@ import { writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker } from 'node:worker_threads';
 import type { Guarantee } from '../src/flow.ts';
-import { planNetwork, splitterCount, type NetworkPlan } from '../src/plan.ts';
+import { type NetworkPlan, planNetwork, splitterCount } from '../src/plan.ts';
 import { createRng } from '../src/random.ts';
 import { synthesizeNetwork } from '../src/synthesize.ts';
 

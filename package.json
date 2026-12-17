@@ -6,6 +6,8 @@
   "scripts": {
     "build": "pnpm -r build",
     "dev": "pnpm --filter @factorio-balancer/core build && pnpm --filter @factorio-balancer/web dev",
+    "lint": "biome check --error-on-warnings",
+    "format": "biome check --write",
     "typecheck": "pnpm build && pnpm -r typecheck",
     "test": "pnpm build && vitest run"
   },
@@ -13,6 +15,7 @@
     "node": ">=22.18"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.11",
     "@types/node": "^26.6.12",
     "tsdown": "^0.23.10",
     "typescript": "^7.0.2",

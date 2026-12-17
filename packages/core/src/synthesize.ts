@@ -1,6 +1,15 @@
-import { findFault, hasFault, passesQuickCheck, type Fault } from './checker.ts';
+import { type Fault, findFault, hasFault, passesQuickCheck } from './checker.ts';
 import { canTestEveryCombination, type Guarantee } from './flow.ts';
-import { buildNetwork, buildUniversalNetwork, connectInSeries, removeArc, removeSplitter, reverseNetwork, type Construction, type Network } from './network.ts';
+import {
+  buildNetwork,
+  buildUniversalNetwork,
+  type Construction,
+  connectInSeries,
+  type Network,
+  removeArc,
+  removeSplitter,
+  reverseNetwork,
+} from './network.ts';
 import { createRng, type Rng } from './random.ts';
 
 export interface SynthesisOptions {
@@ -72,7 +81,8 @@ function shrink(start: Network, guarantee: Guarantee, rng: Rng, end: number): Ne
   let checked = start;
   while (true) {
     const steps: Network[] = [];
-    for (let next = findSmaller(checked, guarantee, faults, rng, end); next; next = findSmaller(next, guarantee, faults, rng, end)) steps.push(next);
+    for (let next = findSmaller(checked, guarantee, faults, rng, end); next; next = findSmaller(next, guarantee, faults, rng, end))
+      steps.push(next);
     if (steps.length === 0) return checked;
     for (let smallest = steps.pop(); smallest; smallest = steps.pop()) {
       if (hasFault(smallest, faults)) continue;
@@ -94,7 +104,13 @@ function findSmaller(network: Network, guarantee: Guarantee, faults: readonly Fa
   for (const move of moves) {
     if (performance.now() > end) return null;
     const candidate = move();
-    if (candidate && candidate.splitters.length < network.splitters.length && !hasFault(candidate, faults) && passesQuickCheck(candidate, guarantee, rng, 60)) return candidate;
+    if (
+      candidate &&
+      candidate.splitters.length < network.splitters.length &&
+      !hasFault(candidate, faults) &&
+      passesQuickCheck(candidate, guarantee, rng, 60)
+    )
+      return candidate;
   }
   return null;
 }

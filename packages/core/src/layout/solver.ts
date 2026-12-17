@@ -1,7 +1,8 @@
 import { Cadical } from 'cadical-wasm';
 import type { Cnf } from './cnf.ts';
 
-export type SatResult = { status: 'satisfiable'; isTrue: (variable: number) => boolean } | { status: 'unsatisfiable' } | { status: 'unknown' };
+export type SatResult =
+  { status: 'satisfiable'; isTrue: (variable: number) => boolean } | { status: 'unsatisfiable' } | { status: 'unknown' };
 
 /** Solves a SAT problem, blocking the current thread. The only place that knows which solver is used. */
 export async function solveCnf(cnf: Cnf, options: { seed: number; timeLimitMs: number }): Promise<SatResult> {

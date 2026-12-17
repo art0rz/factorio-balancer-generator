@@ -1,15 +1,20 @@
 import { describe, expect, test } from 'vitest';
 import { CATALOG } from '../src/catalog.generated.ts';
-import { checkLayout } from '../src/layout/job.ts';
 import { ChannelRouter } from '../src/layout/channels.ts';
+import { checkLayout } from '../src/layout/job.ts';
 import { Measurer } from '../src/layout/measurer.ts';
 import { assignRows, createPlacement, findEnds, mutate, neededWidth } from '../src/layout/placement.ts';
 import { routeNetwork } from '../src/layout/route.ts';
-import { buildNetwork, buildUniversalNetwork, connectInSeries, reverseNetwork, type Network } from '../src/network.ts';
+import { buildNetwork, buildUniversalNetwork, connectInSeries, type Network, reverseNetwork } from '../src/network.ts';
 import { networkFromPlan } from '../src/plan.ts';
 import { createRng } from '../src/random.ts';
 
-const describeNetwork = (network: Network, guarantee: 'balanced' | 'throughput-unlimited') => ({ inputs: network.inputs.length, outputs: network.outputs.length, splitters: network.splitters.length, guarantee });
+const describeNetwork = (network: Network, guarantee: 'balanced' | 'throughput-unlimited') => ({
+  inputs: network.inputs.length,
+  outputs: network.outputs.length,
+  splitters: network.splitters.length,
+  guarantee,
+});
 
 describe('routeNetwork', () => {
   test('lays out every network in the catalog, even without time to improve', () => {
@@ -20,12 +25,16 @@ describe('routeNetwork', () => {
     }
   }, 120_000);
 
-  test.each([4, 6, 8, 10])('lays out a large network with loops, with tunnels of %i', (tunnelGap) => {
-    const merge = reverseNetwork(buildNetwork(11, 24, { construction: 'benes', width: 32 })!);
-    const network = connectInSeries(merge, buildNetwork(11, 11, { construction: 'butterfly', width: 16 })!)!;
-    const layout = routeNetwork(network, { tunnelGap, seed: 1, timeLimitMs: 200 })!;
-    expect(() => checkLayout(layout, describeNetwork(network, 'balanced'))).not.toThrow();
-  }, 120_000);
+  test.each([4, 6, 8, 10])(
+    'lays out a large network with loops, with tunnels of %i',
+    (tunnelGap) => {
+      const merge = reverseNetwork(buildNetwork(11, 24, { construction: 'benes', width: 32 })!);
+      const network = connectInSeries(merge, buildNetwork(11, 11, { construction: 'butterfly', width: 16 })!)!;
+      const layout = routeNetwork(network, { tunnelGap, seed: 1, timeLimitMs: 200 })!;
+      expect(() => checkLayout(layout, describeNetwork(network, 'balanced'))).not.toThrow();
+    },
+    120_000,
+  );
 
   test('keeps to the widest width, or returns null', () => {
     const network = buildNetwork(8, 8, { construction: 'butterfly', width: 8 })!;
@@ -63,7 +72,13 @@ const COMPARED: [string, Network, number, number, number][] = [
   ['wide, without loops', buildNetwork(16, 16, { construction: 'benes', width: 16 })!, 4, 2, 1],
   ['with loops, where some changes do not fit', buildUniversalNetwork(4, 3), 4, 0, 3],
   ['with long tunnels', buildUniversalNetwork(4, 4), 10, 1, 1],
-  ['with unused sides of splitters', networkFromPlan(CATALOG.find((plan) => plan.inputs === 7 && plan.outputs === 5)!, createRng(1)), 8, 1, 1],
+  [
+    'with unused sides of splitters',
+    networkFromPlan(CATALOG.find((plan) => plan.inputs === 7 && plan.outputs === 5)!, createRng(1)),
+    8,
+    1,
+    1,
+  ],
 ];
 
 test.each(COMPARED)('the fast measurer agrees with the router: %s', (_, network, tunnelGap, extraWidth, seed) => {

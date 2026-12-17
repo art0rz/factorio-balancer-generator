@@ -31,8 +31,8 @@ export class Cnf {
     for (const literal of literals) {
       const atLeast = this.variablesOf(count);
       for (let h = 0; h < count; h++) {
-        const before: number | null = previous && previous[h];
-        const below: number | null = h === 0 ? null : previous && previous[h - 1];
+        const before: number | undefined = previous?.[h];
+        const below: number | undefined = previous?.[h - 1];
         if (h === 0) this.add(-literal, atLeast[0]);
         else if (below) this.add(-literal, -below, atLeast[h]);
         if (before) {

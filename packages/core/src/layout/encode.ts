@@ -1,7 +1,7 @@
 import { NONE } from '../network.ts';
 import type { NetworkPlan } from '../plan.ts';
 import { Cnf } from './cnf.ts';
-import { DIRECTIONS, DX, DY, opposite, rightOf, type Direction, type Entity, type Layout } from './layout.ts';
+import { DIRECTIONS, type Direction, DX, DY, type Entity, type Layout, opposite, rightOf } from './layout.ts';
 
 export interface GridSize {
   width: number;
@@ -65,7 +65,8 @@ export function encodeLayout(plan: NetworkPlan, { width, length, tunnelGap }: Gr
   const tileAt = (x: number, y: number): Tile | null => (x < 0 || y < 0 || x >= width || y >= length ? null : tiles[y * width + x]);
 
   /** Under the condition (a clause prefix of negated literals), the colour has this value. */
-  const requireColour = (unless: number[], colour: number[], value: number) => colour.forEach((bit, i) => cnf.add(...unless, (value >> i) & 1 ? bit : -bit));
+  const requireColour = (unless: number[], colour: number[], value: number) =>
+    colour.forEach((bit, i) => cnf.add(...unless, (value >> i) & 1 ? bit : -bit));
   const requireSameColour = (unless: number[], a: number[], b: number[]) =>
     a.forEach((bit, i) => {
       cnf.add(...unless, -bit, b[i]);
@@ -143,7 +144,12 @@ export function encodeLayout(plan: NetworkPlan, { width, length, tunnelGap }: Gr
           requireColour(unlessPort, colour, value);
         }
       };
-      const bothPorts = (swap: number, direction: 'enters' | 'leaves', colour: 'colourIn' | 'colourOut', [first, second]: readonly number[]) => {
+      const bothPorts = (
+        swap: number,
+        direction: 'enters' | 'leaves',
+        colour: 'colourIn' | 'colourOut',
+        [first, second]: readonly number[],
+      ) => {
         const mayBeUnused = direction === 'enters' ? unusedInputs : unusedOutputs;
         port(mayBeUnused, [...unless, swap], tile[direction][d], tile[colour], first);
         port(mayBeUnused, [...unless, swap], right[direction][d], right[colour], second);
@@ -164,7 +170,9 @@ export function encodeLayout(plan: NetworkPlan, { width, length, tunnelGap }: Gr
     for (const half of [tile.splitterLeft[d], tile.splitterRight[d]]) {
       const unless = [-half, tile.leaves[d]];
       if (!ahead) cnf.add(...unless);
-      else for (const taker of [ahead.belt, ...ahead.entrance, ...ahead.exit, ahead.splitterLeft[d], ahead.splitterRight[d]]) cnf.add(...unless, -taker);
+      else
+        for (const taker of [ahead.belt, ...ahead.entrance, ...ahead.exit, ahead.splitterLeft[d], ahead.splitterRight[d]])
+          cnf.add(...unless, -taker);
     }
   };
 
@@ -200,7 +208,12 @@ export function encodeLayout(plan: NetworkPlan, { width, length, tunnelGap }: Gr
   };
 
   for (let y = 0; y < length; y++) for (let x = 0; x < width; x++) encodeTile(x, y);
-  plan.kinds.forEach((kind, i) => cnf.exactly(kind.count, tiles.map((tile) => tile.kind[i])));
+  plan.kinds.forEach((kind, i) =>
+    cnf.exactly(
+      kind.count,
+      tiles.map((tile) => tile.kind[i]),
+    ),
+  );
 
   for (const y of [0, length - 1]) {
     const useful = Array.from({ length: width }, (_, x) => {

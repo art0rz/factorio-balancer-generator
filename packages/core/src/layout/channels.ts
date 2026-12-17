@@ -8,7 +8,7 @@
  */
 import { NONE } from '../network.ts';
 import type { Direction, Entity, Layout } from './layout.ts';
-import { BELT, EMPTY, SPLITTER_EAST, type Placement } from './placement.ts';
+import { BELT, EMPTY, type Placement, SPLITTER_EAST } from './placement.ts';
 
 /** A horizontal run. Each end joins a vertical belt that comes from above or goes on below. */
 interface Run {
@@ -237,7 +237,15 @@ export class ChannelRouter {
 
     const { run: split, column } = best;
     const upper = split.aFromAbove ? split.a : split.b;
-    const second: Run = { arc: split.arc, a: column, aFromAbove: true, b: lowerEnd(split), bFromAbove: false, waitingFor: split.waitingFor + 1, next: null };
+    const second: Run = {
+      arc: split.arc,
+      a: column,
+      aFromAbove: true,
+      b: lowerEnd(split),
+      bFromAbove: false,
+      waitingFor: split.waitingFor + 1,
+      next: null,
+    };
     Object.assign(split, { a: upper, aFromAbove: true, b: column, bFromAbove: false, waitingFor: 0, next: second });
     // The run that used to come before this one must now release the second half.
     runOf[split.arc] = second;
@@ -272,7 +280,10 @@ export class ChannelRouter {
       const east = Math.max(run.a, run.b);
       passFreely(west);
       for (x = west + 1; x < east; x++) states[x] = ((states[x] & ~SURFACE) << 1) & undergroundBits;
-      for (const [column, fromAbove] of [[run.a, run.aFromAbove], [run.b, run.bFromAbove]] as const) {
+      for (const [column, fromAbove] of [
+        [run.a, run.aFromAbove],
+        [run.b, run.bFromAbove],
+      ] as const) {
         arcs[column] = fromAbove ? NONE : run.arc;
         states[column] = fromAbove ? 0 : SURFACE;
       }
@@ -313,7 +324,10 @@ function createEntities(placement: Placement, lines: readonly Line[]): Entity[] 
       current[x] = 2;
     }
     for (const run of runs) {
-      const ends = [{ x: run.a, fromAbove: run.aFromAbove }, { x: run.b, fromAbove: run.bFromAbove }];
+      const ends = [
+        { x: run.a, fromAbove: run.aFromAbove },
+        { x: run.b, fromAbove: run.bFromAbove },
+      ];
       const [from, to] = startsAtA(placement, run) ? ends : ends.reverse();
       const step = Math.sign(to.x - from.x);
       for (let x = from.x; x !== to.x; x += step) entities.push({ kind: 'belt', x, y, direction: step > 0 ? 1 : 3 });

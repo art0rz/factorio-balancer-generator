@@ -12,7 +12,8 @@ const BELT: i32 = 1;
 const SURFACE: u32 = 1;
 const UPPER_END: u32 = 2;
 
-@final class Run {
+@final
+class Run {
   arc: i32 = 0;
   a: i32 = 0;
   aFromAbove: bool = false;
@@ -23,9 +24,15 @@ const UPPER_END: u32 = 2;
   /** The last search for a cycle that came past this run. */
   seen: i32 = 0;
 
-  @inline get west(): i32 { return min(this.a, this.b); }
-  @inline get east(): i32 { return max(this.a, this.b); }
-  @inline get lowerEnd(): i32 { return this.aFromAbove ? this.b : this.a; }
+  @inline get west(): i32 {
+    return min(this.a, this.b);
+  }
+  @inline get east(): i32 {
+    return max(this.a, this.b);
+  }
+  @inline get lowerEnd(): i32 {
+    return this.aFromAbove ? this.b : this.a;
+  }
 
   start(arc: i32, a: i32, aFromAbove: bool, b: i32, waitingFor: i32): Run {
     this.arc = arc;
@@ -40,7 +47,8 @@ const UPPER_END: u32 = 2;
   }
 }
 
-@final class Checkpoint {
+@final
+class Checkpoint {
   arcs: StaticArray<i32>;
   states: StaticArray<u16>;
   unusedOutput: StaticArray<u8>;
@@ -115,12 +123,20 @@ function createCheckpoints(): StaticArray<Checkpoint> {
   return result;
 }
 
-export function kindAt(): usize { return changetype<usize>(kind); }
-export function northAt(): usize { return changetype<usize>(north); }
-export function southAt(): usize { return changetype<usize>(south); }
+export function kindAt(): usize {
+  return changetype<usize>(kind);
+}
+export function northAt(): usize {
+  return changetype<usize>(north);
+}
+export function southAt(): usize {
+  return changetype<usize>(south);
+}
 
 /** Total length of all runs in the last measurement. */
-export function runLength(): i32 { return totalRunLength; }
+export function runLength(): i32 {
+  return totalRunLength;
+}
 
 /** Remembers the last measured placement, so that `measure` can build on it. */
 export function keep(): void {
@@ -141,7 +157,7 @@ export function measure(maxLength: f64, first: i32, lastChanged: i32): i32 {
   firstMeasured = endMeasured = first;
   lineCount = 0;
   totalRunLength = 0;
-  if (first == 1) {
+  if (first === 1) {
     memory.fill(changetype<usize>(unusedOutput), 0, width);
     for (let x = 0; x < width; x++) startBelow(x, south[x]);
   } else {
@@ -167,9 +183,16 @@ export function measure(maxLength: f64, first: i32, lastChanged: i32): i32 {
   return lineCount;
 }
 
-function copyColumns(toArcs: StaticArray<i32>, fromArcs: StaticArray<i32>, toStates: StaticArray<u16>, fromStates: StaticArray<u16>, toUnused: StaticArray<u8>, fromUnused: StaticArray<u8>): void {
-  memory.copy(changetype<usize>(toArcs), changetype<usize>(fromArcs), <usize>width << 2);
-  memory.copy(changetype<usize>(toStates), changetype<usize>(fromStates), <usize>width << 1);
+function copyColumns(
+  toArcs: StaticArray<i32>,
+  fromArcs: StaticArray<i32>,
+  toStates: StaticArray<u16>,
+  fromStates: StaticArray<u16>,
+  toUnused: StaticArray<u8>,
+  fromUnused: StaticArray<u8>,
+): void {
+  memory.copy(changetype<usize>(toArcs), changetype<usize>(fromArcs), (<usize>width) << 2);
+  memory.copy(changetype<usize>(toStates), changetype<usize>(fromStates), (<usize>width) << 1);
   memory.copy(changetype<usize>(toUnused), changetype<usize>(fromUnused), width);
 }
 
@@ -182,20 +205,21 @@ function isSameAs(other: Checkpoint): bool {
   const otherArcs = other.arcs;
   const otherStates = other.states;
   const otherUnused = other.unusedOutput;
-  for (let x = 0; x < width; x++) if (arcs[x] != otherArcs[x] || states[x] != otherStates[x] || unusedOutput[x] != otherUnused[x]) return false;
+  for (let x = 0; x < width; x++)
+    if (arcs[x] !== otherArcs[x] || states[x] !== otherStates[x] || unusedOutput[x] !== otherUnused[x]) return false;
   return true;
 }
 
-@inline function startBelow(x: i32, arc: i32): void {
+function startBelow(x: i32, arc: i32): void {
   arcs[x] = arc;
-  states[x] = <u16>(arc == NONE ? 0 : SURFACE);
+  states[x] = <u16>(arc === NONE ? 0 : SURFACE);
 }
 
 /** Connects a row to the previous one and places its splitters. Returns false if it needs more width. */
 function addRow(row: i32): bool {
   const start = row * width;
   if (!connectRow(start - width, start)) return false;
-  const isLast = row == rowCount - 1;
+  const isLast = row === rowCount - 1;
   let hasSplitters = false;
   for (let x = 0; x < width && !hasSplitters; x++) hasSplitters = kind[start + x] > BELT;
   if (!hasSplitters && !isLast) return true;
@@ -206,7 +230,7 @@ function addRow(row: i32): bool {
     if (kind[start + x] <= BELT) continue;
     const arc = south[start + x];
     startBelow(x, arc);
-    unusedOutput[x] = <u8>(arc == NONE);
+    unusedOutput[x] = <u8>(arc === NONE);
   }
   return true;
 }
@@ -215,7 +239,7 @@ function addRow(row: i32): bool {
 function rowFits(start: i32, isLast: bool): bool {
   for (let x = 0; x < width; x++) {
     if (!isLast && kind[start + x] <= BELT) continue;
-    if (unusedOutput[x] || (north[start + x] != NONE && !(states[x] & SURFACE))) return false;
+    if (unusedOutput[x] || (north[start + x] !== NONE && !(states[x] & SURFACE))) return false;
   }
   return true;
 }
@@ -237,22 +261,22 @@ function connectRow(above: i32, below: i32): bool {
   for (let x = 0; x < width; x++) {
     const upper = south[above + x];
     const lower = north[below + x];
-    if (upper == lower) continue;
-    if (upper != NONE) addEnd(upper, x, true);
-    if (lower != NONE) addEnd(lower, x, false);
+    if (upper === lower) continue;
+    if (upper !== NONE) addEnd(upper, x, true);
+    if (lower !== NONE) addEnd(lower, x, false);
   }
-  if (runCount == 0) return true;
+  if (runCount === 0) return true;
 
   for (let x = 0; x < width; x++) {
     const upper = south[above + x];
     const lower = north[below + x];
-    if (upper != lower && upper != NONE && lower != NONE) runOf[lower]!.waitingFor++;
+    if (upper !== lower && upper !== NONE && lower !== NONE) runOf[lower]!.waitingFor++;
   }
-  for (let i = 0; i < runCount; i++) if (runs[i].waitingFor == 0) ready[readyCount++] = runs[i];
+  for (let i = 0; i < runCount; i++) if (runs[i].waitingFor === 0) ready[readyCount++] = runs[i];
   let remaining = runCount;
   let fits = true;
   while (remaining > 0) {
-    if (readyCount == 0) {
+    if (readyCount === 0) {
       const split = splitCycle(above, below);
       if (!split) {
         fits = false;
@@ -295,11 +319,11 @@ function connectRow(above: i32, below: i32): bool {
 
 function releaseBelow(tile: i32): void {
   const lower = north[tile];
-  if (lower != NONE) release(runOf[lower]);
+  if (lower !== NONE) release(runOf[lower]);
 }
 
 function release(run: Run | null): void {
-  if (run && --run.waitingFor == 0) ready[readyCount++] = run;
+  if (run && --run.waitingFor === 0) ready[readyCount++] = run;
 }
 
 /** From west to east. Runs that start in the same column keep their order. */
@@ -322,7 +346,7 @@ function splitCycle(above: i32, below: i32): Run | null {
     break;
   }
   search++;
-  while (member.seen != search) {
+  while (member.seen !== search) {
     member.seen = search;
     member = runOf[south[above + member.lowerEnd]]!;
   }
@@ -333,13 +357,13 @@ function splitCycle(above: i32, below: i32): Run | null {
   do {
     for (let x = 0; x < width; x++) {
       const detour = abs(run.a - x) + abs(run.b - x) - abs(run.a - run.b);
-      if (detour >= cost || north[below + x] != NONE || arcs[x] != NONE) continue;
+      if (detour >= cost || north[below + x] !== NONE || arcs[x] !== NONE) continue;
       best = run;
       column = x;
       cost = detour;
     }
     run = runOf[south[above + run.lowerEnd]]!;
-  } while (run != member);
+  } while (run !== member);
   if (!best) return null;
 
   const upper = best.aFromAbove ? best.a : best.b;
@@ -359,7 +383,7 @@ function lineFits(count: i32): bool {
     const last = run.east;
     for (let x = run.west; x <= last; x++) {
       if (unusedOutput[x]) return false;
-      if (x != a && x != b && arcs[x] != NONE && !(((<u32>states[x] & ~SURFACE) << 1) & undergroundBits)) return false;
+      if (x !== a && x !== b && arcs[x] !== NONE && !(((<u32>states[x] & ~SURFACE) << 1) & undergroundBits)) return false;
     }
   }
   return true;
@@ -387,7 +411,7 @@ function addLine(count: i32): void {
 function passFreely(x: i32, end: i32): void {
   const surface = i16x8.splat(<i16>SURFACE);
   for (; x + 8 <= end; x += 8) {
-    const at = changetype<usize>(states) + (<usize>x << 1);
+    const at = changetype<usize>(states) + ((<usize>x) << 1);
     const state = v128.load(at);
     const below = v128.andnot(state, surface);
     const none = i16x8.splat(0);

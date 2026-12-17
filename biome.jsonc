@@ -1,0 +1,23 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": { "includes": ["packages/**", "*.json", "*.jsonc", "*.ts", "!**/*.generated.ts"] },
+  "formatter": { "indentStyle": "space", "lineWidth": 140 },
+  "javascript": { "formatter": { "quoteStyle": "single" } },
+  "css": { "formatter": { "quoteStyle": "single" } },
+  "html": { "formatter": { "enabled": true, "selfCloseVoidElements": "always" } },
+  "linter": {
+    "rules": {
+      "style": { "noNonNullAssertion": "off", "noDescendingSpecificity": "off" },
+      "nursery": { "noFloatingPromises": "error", "noMisusedPromises": "error" },
+      "suspicious": { "useIterableCallbackReturn": { "level": "error", "options": { "checkForEach": false } } }
+    }
+  },
+  "overrides": [
+    {
+      // AssemblyScript has no optional chaining.
+      "includes": ["packages/core/assembly/**"],
+      "linter": { "rules": { "complexity": { "useOptionalChain": "off" } } }
+    }
+  ]
+}

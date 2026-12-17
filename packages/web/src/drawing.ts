@@ -1,4 +1,4 @@
-import { splitterTiles, type Direction, type Entity, type Layout } from '@factorio-balancer/core';
+import { type Direction, type Entity, type Layout, splitterTiles } from '@factorio-balancer/core';
 
 export interface Drawing {
   layout: Layout;
@@ -19,7 +19,12 @@ export interface Colours {
   muted: string;
 }
 
-const STEP = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
+const STEP = [
+  [0, -1],
+  [1, 0],
+  [0, 1],
+  [-1, 0],
+] as const;
 /** Free tiles around the layout, for the arrows at the inputs and outputs. */
 export const MARGIN = 1;
 
@@ -27,7 +32,8 @@ export const MARGIN = 1;
 export function prepareDrawing(layout: Layout): Drawing {
   const key = (x: number, y: number) => `${x},${y}`;
   const at = new Map<string, Entity>();
-  const tilesOf = (entity: Entity): (readonly [number, number])[] => (entity.kind === 'splitter' ? splitterTiles(entity) : [[entity.x, entity.y]]);
+  const tilesOf = (entity: Entity): (readonly [number, number])[] =>
+    entity.kind === 'splitter' ? splitterTiles(entity) : [[entity.x, entity.y]];
   for (const entity of layout.entities) for (const [x, y] of tilesOf(entity)) at.set(key(x, y), entity);
 
   const rows = Array.from({ length: layout.length }, (): Entity[] => []);
@@ -64,7 +70,8 @@ export function prepareDrawing(layout: Layout): Drawing {
     if (splitter.kind !== 'splitter') continue;
     const tiles = splitterTiles(splitter);
     const [dx, dy] = STEP[splitter.direction];
-    const leaves = ([x, y]: readonly [number, number]) => at.has(key(x + dx, y + dy)) || (y + dy === layout.length && layout.outputColumns.includes(x));
+    const leaves = ([x, y]: readonly [number, number]) =>
+      at.has(key(x + dx, y + dy)) || (y + dy === layout.length && layout.outputColumns.includes(x));
     usedSides.set(splitter, [...tiles.map(([x, y]) => fed.has(key(x, y))), ...tiles.map(leaves)]);
   }
   return { layout, rows, entersFrom, tunnelLength, usedSides };
@@ -75,7 +82,12 @@ export function prepareDrawing(layout: Layout): Drawing {
  * tile. Shapes are collected first, so that arrows end up on top of belts. Filled shapes keep their
  * own paths: one path with thousands of them takes browsers more than ten times as long.
  */
-export function draw(context: CanvasRenderingContext2D, drawing: Drawing, view: { left: number; top: number; width: number; height: number; tile: number }, colours: Colours): void {
+export function draw(
+  context: CanvasRenderingContext2D,
+  drawing: Drawing,
+  view: { left: number; top: number; width: number; height: number; tile: number },
+  colours: Colours,
+): void {
   const { layout, rows, entersFrom, tunnelLength, usedSides } = drawing;
   const { tile } = view;
   const tunnels = new Path2D();
@@ -171,7 +183,15 @@ function box([x1, y1]: Point, [x2, y2]: Point): Path2D {
 /** A chevron that points ahead. */
 function arrow(point: PointOf, size: number): Path2D {
   const path = new Path2D();
-  addLine(path, point(0, size), point(size, -size * 0.2), point(size, -size), point(0, size * 0.1), point(-size, -size), point(-size, -size * 0.2));
+  addLine(
+    path,
+    point(0, size),
+    point(size, -size * 0.2),
+    point(size, -size),
+    point(0, size * 0.1),
+    point(-size, -size),
+    point(-size, -size * 0.2),
+  );
   path.closePath();
   return path;
 }

@@ -6,7 +6,9 @@ import { expect, test } from 'vitest';
 const main = fileURLToPath(new URL('../dist/main.js', import.meta.url));
 const run = (...args: string[]) =>
   new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
-    execFile(process.execPath, [main, ...args], (error, stdout, stderr) => resolve({ code: error ? Number(error.code) : 0, stdout, stderr }));
+    execFile(process.execPath, [main, ...args], (error, stdout, stderr) =>
+      resolve({ code: error ? Number(error.code) : 0, stdout, stderr }),
+    );
   });
 
 test('prints only a blueprint string on standard output', async () => {

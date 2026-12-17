@@ -2,7 +2,7 @@
  * Steady-state flow through a splitter network, following Couëtoux, Gastaldi and Naves,
  * "The steady-states of splitter networks" (arXiv 2404.05472). Flow 1 is one full belt.
  */
-import { NONE, type Network } from './network.ts';
+import { type Network, NONE } from './network.ts';
 import { createRng, type Rng } from './random.ts';
 
 /**
@@ -45,7 +45,10 @@ class Simulation {
     // One extra slot, at the end, stands in for unconnected ports: it offers and accepts nothing.
     this.offer = new Float64Array(arcCount + 1);
     this.accept = new Float64Array(arcCount + 1);
-    this.ports = Int32Array.from(splitters.flatMap((splitter) => [...splitter.in, ...splitter.out]), (arc) => (arc === NONE ? arcCount : arc));
+    this.ports = Int32Array.from(
+      splitters.flatMap((splitter) => [...splitter.in, ...splitter.out]),
+      (arc) => (arc === NONE ? arcCount : arc),
+    );
   }
 
   /** The flow on every arc once nothing changes any more, or null if that takes too long. */

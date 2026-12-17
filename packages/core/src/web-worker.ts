@@ -1,5 +1,5 @@
 /** Worker entry point for browsers. Use with `browserWorker` and `createWorkerRunner`. */
-import { runLayoutJob, type LayoutJob } from './layout/job.ts';
+import { type LayoutJob, runLayoutJob } from './layout/job.ts';
 
 self.addEventListener('message', async (event: MessageEvent<LayoutJob>) => {
   try {

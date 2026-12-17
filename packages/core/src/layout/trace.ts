@@ -1,5 +1,5 @@
-import { NONE, type Network } from '../network.ts';
-import { DIRECTIONS, DX, DY, splitterTiles, type Direction, type Entity, type EntityKind, type Layout } from './layout.ts';
+import { type Network, NONE } from '../network.ts';
+import { DIRECTIONS, type Direction, DX, DY, type Entity, type EntityKind, type Layout, splitterTiles } from './layout.ts';
 
 export class LayoutError extends Error {
   override name = 'LayoutError';
@@ -50,7 +50,8 @@ export function traceLayout(layout: Layout): { network: Network; unused: Entity[
     } else {
       if (feeders.length !== 1) throw new LayoutError(`The ${where} has ${feeders.length} feeders`);
       const [feeder] = feeders;
-      if (kind === 'belt' ? feeder === (direction + 2) % 4 : feeder !== direction) throw new LayoutError(`The ${where} is fed from the wrong side`);
+      if (kind === 'belt' ? feeder === (direction + 2) % 4 : feeder !== direction)
+        throw new LayoutError(`The ${where} is fed from the wrong side`);
     }
     if (kind === 'belt' || kind === 'tunnel-exit') {
       const atOutput = y === length - 1 && direction === 2 && layout.outputColumns.includes(x);
@@ -70,7 +71,12 @@ export function traceLayout(layout: Layout): { network: Network; unused: Entity[
   };
 
   const splitters = layout.entities.filter((entity) => entity.kind === 'splitter');
-  const network: Network = { arcCount: 0, splitters: splitters.map(() => ({ in: [NONE, NONE], out: [NONE, NONE] })), inputs: [], outputs: [] };
+  const network: Network = {
+    arcCount: 0,
+    splitters: splitters.map(() => ({ in: [NONE, NONE], out: [NONE, NONE] })),
+    inputs: [],
+    outputs: [],
+  };
   const visited = new Set<Entity>(splitters);
   const outputsByColumn = new Map<number, number>();
 

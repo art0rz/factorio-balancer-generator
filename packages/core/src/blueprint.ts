@@ -1,5 +1,5 @@
 import { strFromU8, strToU8, unzlibSync, zlibSync } from 'fflate';
-import { splitterTiles, type Layout } from './layout/layout.ts';
+import { type Layout, splitterTiles } from './layout/layout.ts';
 import { TIERS, type Tier } from './tiers.ts';
 
 export interface BlueprintEntity {
@@ -28,7 +28,8 @@ export function toBlueprint(layout: Layout, tier: Tier, label: string): Blueprin
     const common = { entity_number: i + 1, direction: entity.direction * 4 };
     const position = { x: entity.x + 0.5, y: entity.y + 0.5 };
     if (entity.kind === 'belt') return { ...common, name: `${prefix}transport-belt`, position };
-    if (entity.kind !== 'splitter') return { ...common, name: `${prefix}underground-belt`, position, type: entity.kind === 'tunnel-entrance' ? 'input' : 'output' };
+    if (entity.kind !== 'splitter')
+      return { ...common, name: `${prefix}underground-belt`, position, type: entity.kind === 'tunnel-entrance' ? 'input' : 'output' };
     const [[x1, y1], [x2, y2]] = splitterTiles(entity);
     return { ...common, name: `${prefix}splitter`, position: { x: (x1 + x2 + 1) / 2, y: (y1 + y2 + 1) / 2 } };
   });

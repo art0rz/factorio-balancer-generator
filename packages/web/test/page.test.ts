@@ -1,9 +1,9 @@
+import { type Entity, type Layout, splitterTiles } from '@factorio-balancer/core';
 import { describe, expect, test } from 'vitest';
-import { splitterTiles, type Entity, type Layout } from '@factorio-balancer/core';
 import { pointsFrom, prepareDrawing } from '../src/drawing.ts';
 import { editorLink } from '../src/editor.ts';
 import { listMaterials } from '../src/materials.ts';
-import { DEFAULT_REQUEST, formatRequest, parseRequest, readNumbers, type Request } from '../src/request.ts';
+import { DEFAULT_REQUEST, formatRequest, parseRequest, type Request, readNumbers } from '../src/request.ts';
 
 describe('the address', () => {
   test.each<Request>([
@@ -43,7 +43,14 @@ const layout: Layout = {
   tunnelGap: 4,
   inputColumns: [0, 1],
   outputColumns: [0, 1],
-  entities: [entity('splitter', 1, 0, 2), entity('tunnel-entrance', 0, 1, 2), entity('belt', 1, 1, 2), entity('belt', 1, 2, 3), entity('belt', 0, 2, 2), entity('tunnel-exit', 0, 4, 2)],
+  entities: [
+    entity('splitter', 1, 0, 2),
+    entity('tunnel-entrance', 0, 1, 2),
+    entity('belt', 1, 1, 2),
+    entity('belt', 1, 2, 3),
+    entity('belt', 0, 2, 2),
+    entity('tunnel-exit', 0, 4, 2),
+  ],
 };
 
 test('counts materials by their names in the game', () => {
@@ -65,7 +72,13 @@ test('finds where belts turn and how long tunnels are', () => {
 
 test('knows which sides of a splitter are unused', () => {
   const splitter = entity('splitter', 1, 1, 2);
-  const oneInTwoOut: Layout = { ...layout, length: 2, inputColumns: [1], outputColumns: [0, 1], entities: [entity('belt', 1, 0, 2), splitter] };
+  const oneInTwoOut: Layout = {
+    ...layout,
+    length: 2,
+    inputColumns: [1],
+    outputColumns: [0, 1],
+    entities: [entity('belt', 1, 0, 2), splitter],
+  };
   expect(prepareDrawing(oneInTwoOut).usedSides.get(splitter)).toEqual([true, false, true, true]);
 });
 

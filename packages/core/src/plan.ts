@@ -5,7 +5,7 @@
  */
 import { findFault, passesQuickCheck } from './checker.ts';
 import type { Guarantee } from './flow.ts';
-import { NONE, normalize, type Network, type Pair, type Splitter } from './network.ts';
+import { type Network, NONE, normalize, type Pair, type Splitter } from './network.ts';
 import type { Rng } from './random.ts';
 
 export interface SplitterKind {
@@ -107,7 +107,9 @@ export function networkFromPlan(plan: NetworkPlan, rng: Rng): Network {
       return arcCount++;
     };
     const inputs = Array.from({ length: plan.inputs }, () => start(plan.inputColour));
-    const splitters = plan.kinds.flatMap((kind) => Array.from({ length: kind.count }, (): Splitter => ({ in: [...kind.in], out: [start(kind.out[0]), start(kind.out[1])] })));
+    const splitters = plan.kinds.flatMap((kind) =>
+      Array.from({ length: kind.count }, (): Splitter => ({ in: [...kind.in], out: [start(kind.out[0]), start(kind.out[1])] })),
+    );
     for (const [colour, arcs] of unpaired) unpaired.set(colour, rng.shuffle(arcs));
     const finish = (colour: number) => (colour === NONE ? NONE : unpaired.get(colour)!.pop()!);
     for (const splitter of splitters) splitter.in = [finish(splitter.in[0]), finish(splitter.in[1])];

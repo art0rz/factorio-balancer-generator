@@ -190,7 +190,7 @@ Each tile has variables for direction, belt/underground/splitter type and which 
 
 ### Tooling
 
-TypeScript, pnpm workspaces, Vitest, tsdown, Vite, AssemblyScript, `fflate` and `commander`.
+TypeScript, pnpm workspaces, Vitest, tsdown, Vite, AssemblyScript, Biome, `fflate` and `commander`.
 
 ## Next steps
 

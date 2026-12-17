@@ -1,6 +1,17 @@
 #!/usr/bin/env node
 import { availableParallelism } from 'node:os';
-import { balancerName, encodeBlueprint, generateBalancer, NoBalancerError, renderLayout, TIERS, toBlueprint, type Balancer, type GenerateProgress, type Tier } from '@factorio-balancer/core';
+import {
+  type Balancer,
+  balancerName,
+  encodeBlueprint,
+  type GenerateProgress,
+  generateBalancer,
+  NoBalancerError,
+  renderLayout,
+  TIERS,
+  type Tier,
+  toBlueprint,
+} from '@factorio-balancer/core';
 import { createNodeRunner } from '@factorio-balancer/core/node';
 import { Command, InvalidArgumentError, Option } from 'commander';
 
@@ -77,7 +88,10 @@ function createProgressPrinter(): (progress: GenerateProgress) => void {
   let last = '';
   return ({ best, solver }) => {
     const found = best ? `Smallest so far: ${best.layout.width}×${best.layout.length}` : 'Making a first layout';
-    const line = solver && solver.minimumLength > 1 ? `${found} (at width ${solver.width}, the length must be at least ${solver.minimumLength})` : found;
+    const line =
+      solver && solver.minimumLength > 1
+        ? `${found} (at width ${solver.width}, the length must be at least ${solver.minimumLength})`
+        : found;
     if (line !== last) console.error(line);
     last = line;
   };

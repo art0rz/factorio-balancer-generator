@@ -2,7 +2,16 @@ import { describe, expect, test } from 'vitest';
 import { CATALOG } from '../src/catalog.generated.ts';
 import { findFault, hasFault, passesQuickCheck } from '../src/checker.ts';
 import { meetsGuarantee, steadyState } from '../src/flow.ts';
-import { buildNetwork, buildUniversalNetwork, NONE, normalize, removeArc, removeSplitter, reverseNetwork, type Network } from '../src/network.ts';
+import {
+  buildNetwork,
+  buildUniversalNetwork,
+  type Network,
+  NONE,
+  normalize,
+  removeArc,
+  removeSplitter,
+  reverseNetwork,
+} from '../src/network.ts';
 import { splitterCount } from '../src/plan.ts';
 import { createRng } from '../src/random.ts';
 import { synthesizeNetwork } from '../src/synthesize.ts';
@@ -25,7 +34,12 @@ describe('steadyState', () => {
   test('conserves flow and respects every capacity on random loads', () => {
     const rng = createRng(1);
     const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
-    for (const [inputs, outputs] of [[4, 4], [3, 5], [5, 3], [7, 8]]) {
+    for (const [inputs, outputs] of [
+      [4, 4],
+      [3, 5],
+      [5, 3],
+      [7, 8],
+    ]) {
       const network = buildNetwork(inputs, outputs, { construction: 'benes', width: 8, order: rng.shuffle })!;
       for (let i = 0; i < 50; i++) {
         const supply = network.inputs.map(() => rng.next());
@@ -72,7 +86,15 @@ describe('networks', () => {
   });
 
   test('normalize drops splitters that make no decision', () => {
-    const chain: Network = { arcCount: 5, splitters: [{ in: [0, NONE], out: [2, NONE] }, { in: [2, 1], out: [3, 4] }], inputs: [0, 1], outputs: [3, 4] };
+    const chain: Network = {
+      arcCount: 5,
+      splitters: [
+        { in: [0, NONE], out: [2, NONE] },
+        { in: [2, 1], out: [3, 4] },
+      ],
+      inputs: [0, 1],
+      outputs: [3, 4],
+    };
     expect(normalize(chain)!.splitters).toHaveLength(1);
   });
 
@@ -86,7 +108,12 @@ describe('networks', () => {
 });
 
 describe('buildUniversalNetwork', () => {
-  test.each([[1, 3], [4, 3], [2, 4], [4, 4]])('works for %i→%i', (inputs, outputs) => {
+  test.each([
+    [1, 3],
+    [4, 3],
+    [2, 4],
+    [4, 4],
+  ])('works for %i→%i', (inputs, outputs) => {
     expect(meetsGuarantee(buildUniversalNetwork(inputs, outputs), 'throughput-unlimited')).toBe(true);
   });
 
@@ -104,14 +131,21 @@ describe('synthesizeNetwork', () => {
   }, 60_000);
 
   test('gives a working network even without time to shrink it', () => {
-    for (const [inputs, outputs] of [[16, 9], [9, 16]]) {
+    for (const [inputs, outputs] of [
+      [16, 9],
+      [9, 16],
+    ]) {
       const network = synthesizeNetwork(inputs, outputs, 'throughput-unlimited', { timeLimitMs: 0 });
       expect(passesQuickCheck(network, 'throughput-unlimited', createRng(2), 100)).toBe(true);
     }
   }, 60_000);
 
-
-  test.each([[1, 3, 3], [1, 4, 3], [4, 4, 4], [4, 3, 8]])('finds a small %i→%i balancer', (inputs, outputs, splitters) => {
+  test.each([
+    [1, 3, 3],
+    [1, 4, 3],
+    [4, 4, 4],
+    [4, 3, 8],
+  ])('finds a small %i→%i balancer', (inputs, outputs, splitters) => {
     const network = synthesizeNetwork(inputs, outputs, 'balanced', { attempts: 24 });
     expect(meetsGuarantee(network, 'balanced')).toBe(true);
     expect(network.splitters.length).toBeLessThanOrEqual(splitters);

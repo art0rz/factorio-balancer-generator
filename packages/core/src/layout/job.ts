@@ -1,5 +1,5 @@
-import { meetsGuarantee, type Guarantee } from '../flow.ts';
-import { networkFromPlan, splitterCount, type NetworkPlan } from '../plan.ts';
+import { type Guarantee, meetsGuarantee } from '../flow.ts';
+import { type NetworkPlan, networkFromPlan, splitterCount } from '../plan.ts';
 import { createRng } from '../random.ts';
 import { synthesizeNetwork } from '../synthesize.ts';
 import { encodeLayout, type GridSize } from './encode.ts';
@@ -71,7 +71,9 @@ const NETWORK_TIME = 0.4;
 function route(job: RouteJob): LayoutJobResult {
   const { inputs, outputs, guarantee, plan, seed, timeLimitMs } = job;
   const end = performance.now() + timeLimitMs;
-  const network = plan ? networkFromPlan(plan, createRng(seed)) : synthesizeNetwork(inputs, outputs, guarantee, { seed, timeLimitMs: timeLimitMs * NETWORK_TIME });
+  const network = plan
+    ? networkFromPlan(plan, createRng(seed))
+    : synthesizeNetwork(inputs, outputs, guarantee, { seed, timeLimitMs: timeLimitMs * NETWORK_TIME });
   const layout = routeNetwork(network, { ...job, timeLimitMs: end - performance.now() });
   if (!layout) return { status: 'impossible' };
   const splitters = network.splitters.length;
@@ -79,11 +81,15 @@ function route(job: RouteJob): LayoutJobResult {
 }
 
 /** Verifies a layout from its entities alone, and removes belts that carry nothing. */
-export function checkLayout(layout: Layout, expected: { inputs: number; outputs: number; guarantee: Guarantee; splitters: number }): Layout {
+export function checkLayout(
+  layout: Layout,
+  expected: { inputs: number; outputs: number; guarantee: Guarantee; splitters: number },
+): Layout {
   const { unused } = traceLayout(layout);
   const clean: Layout = { ...layout, entities: layout.entities.filter((entity) => !unused.includes(entity)) };
   const { network } = traceLayout(clean);
-  if (network.inputs.length !== expected.inputs || network.outputs.length !== expected.outputs) throw new LayoutError('Wrong number of inputs or outputs');
+  if (network.inputs.length !== expected.inputs || network.outputs.length !== expected.outputs)
+    throw new LayoutError('Wrong number of inputs or outputs');
   if (network.splitters.length !== expected.splitters) throw new LayoutError('Wrong number of splitters');
   if (!meetsGuarantee(network, expected.guarantee)) throw new LayoutError(`The layout is not ${expected.guarantee}`);
   return clean;

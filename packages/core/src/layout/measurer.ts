@@ -1,6 +1,6 @@
-import { loadAssembly } from '../assembly.ts';
 import { MEASURER } from '../assembly.generated.ts';
-import { Placement } from './placement.ts';
+import { loadAssembly } from '../assembly.ts';
+import type { Placement } from './placement.ts';
 
 /** See assembly/measurer.ts. */
 interface Exports {

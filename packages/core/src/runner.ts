@@ -1,4 +1,4 @@
-import { runLayoutJob, type LayoutJob, type LayoutJobResult } from './layout/job.ts';
+import { type LayoutJob, type LayoutJobResult, runLayoutJob } from './layout/job.ts';
 
 /** Runs layout jobs, usually in workers because solving blocks its thread. */
 export interface LayoutRunner {
@@ -68,7 +68,16 @@ export function createWorkerRunner(spawn: () => WorkerHandle, concurrency: numbe
         const slot = idle.pop() ?? start();
         const abort = () => stop(slot, signal.reason);
         const finish = () => signal.removeEventListener('abort', abort);
-        slot.settle = { resolve: (result) => (finish(), resolve(result)), reject: (error) => (finish(), reject(error)) };
+        slot.settle = {
+          resolve(result) {
+            finish();
+            resolve(result);
+          },
+          reject(error) {
+            finish();
+            reject(error);
+          },
+        };
         signal.addEventListener('abort', abort, { once: true });
         slot.worker.send(job);
       });
