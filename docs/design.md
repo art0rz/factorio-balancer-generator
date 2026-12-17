@@ -103,6 +103,8 @@ Lessons that shaped the code:
 - **Networks with fewer belt colours are much faster to solve**, even with the same number of splitters. The catalog prefers them.
 - **Extra width helps the solver.** It first used one width: the number of belts, rounded up to even. Many networks fit in less space with 2 to 4 more columns, and odd widths work as well. Now it tries all of them, with every third try on the two narrowest. On 14 sizes of 4 to 8 belts, that made layouts about 8% smaller in the same 20 seconds. Trying the narrow ones last looked just as good on average, but made sizes such as 5→4 and 8→2 worse.
 - **Judge search settings by averages over seeds.** A lucky layout can be half the usual size. Blue 4→5 once took 84 tiles, against 143 on average over six other seeds.
+- **Without a first layout, aim past the smallest sizes.** A length limit can stop the router from making one. The solver then only tried a few of the smallest sizes, and with 4 threads it found nothing in 12 runs. Spreading the tries over lengths found 7, and made no clear difference with 12 threads.
+- **Compare search settings side by side, on an idle computer.** Runs of the same rule, one after the other, once gave 0 and 5 of 6, because other work took the processor.
 - **The solver stops at 12 splitters.** For networks of 13 to 17, it found something in 2 of 68 tries of 100 seconds, and the router alone made slightly smaller layouts.
 - **Redundant clauses matter.** Rules for unused splitter sides are only added when a network has some; always adding them halved the number of seeds that solved 5→5 within a minute.
 

@@ -80,15 +80,18 @@ export async function searchLayout(plan: NetworkPlan, options: SearchOptions): P
     const limit = options.areaLimit();
     const best = (candidates: Shape[]) =>
       candidates.reduce((a, b) => ((a.running - b.running || a.tries - b.tries || a.order - b.order) <= 0 ? a : b));
-    // Larger shapes are easier to fill. So until there is a layout, also try shapes well past the
-    // smallest open one, at growing intervals.
-    if (limit === Infinity) return best(spread(open, Math.max(4, runner.concurrency)));
-    const promising = open.filter(({ area }) => area >= limit * PROMISING_AREA);
+    const promising = limit === Infinity ? open : open.filter(({ area }) => area >= limit * PROMISING_AREA);
     const isNarrow = ({ width }: Shape) => width < minWidth + NARROW_WIDTHS;
     const narrow = promising.filter(isNarrow);
     const wide = promising.filter((shape) => !isNarrow(shape));
     const narrowTurn = turn++ % NARROW_EVERY === 0;
-    return best([narrowTurn ? narrow : wide, promising, open].find((group) => group.length > 0)!);
+    const group = [narrowTurn ? narrow : wide, promising, open].find((shapes) => shapes.length > 0)!;
+    if (limit < Infinity) return best(group);
+    // Longer layouts are easier to find. So until there is one, also try lengths well past the
+    // shortest open one, at growing intervals.
+    const lengths = [...new Set(group.map(({ length }) => length))].sort((a, b) => a - b);
+    const tried = spread(lengths, Math.max(8, runner.concurrency));
+    return best(group.filter(({ length }) => tried.includes(length)));
   };
   const cancel = (matches: (shape: Shape) => boolean) => {
     for (const [controller, shape] of running) if (matches(shape)) controller.abort();
