@@ -90,7 +90,7 @@ Sizes of some layouts, as width×length:
 
 **Weak spot: large sizes with more inputs than outputs**, such as 16→9. Their networks first merge and then balance, which takes many splitters, and shrinking hardly helps.
 
-In a browser (through Vite, with 4 web workers), 12→7 and throughput-unlimited 9→9 took about 5 s, and the page was never blocked for more than 0.07 s.
+In a browser, 12→7 and throughput-unlimited 9→9 took about 5 s with 4 web workers, and the page was never blocked for more than 0.07 s. An extreme size, throughput-unlimited 64→48 with 15 workers, has its first layout after about 15 s. It ends up with over 100,000 entities and a blueprint string of 0.9 million characters, and blocks the page for up to 0.9 s at a time.
 
 Lessons that shaped the code:
 
@@ -119,7 +119,7 @@ Workspace packages:
 
 - `packages/core`: the library. No Node-only APIs, no file access.
 - `packages/cli`: a thin wrapper for arguments, output and worker threads.
-- `packages/web`: later.
+- `packages/web`: one static page, without a framework. Layouts are made in web workers.
 
 Core modules, in `packages/core/src`:
 
@@ -131,7 +131,14 @@ Core modules, in `packages/core/src`:
 - **`generate`**, **`runner`**: divides the time between router and solver, and the worker pool.
 - **`blueprint`**, **`render`**: output.
 
-Interface rules that keep the web version possible:
+Web modules, in `packages/web/src`:
+
+- **`main`**: the form, and the life of a search.
+- **`request`**: the settings, read from and written to the address.
+- **`feed`**, **`blueprint-worker`**: encode blueprints in a worker, and skip layouts that are already out of date.
+- **`viewer`**, **`drawing`**: scrolling and zooming, and drawing only the visible part of the layout.
+
+Interface rules that the web page depends on:
 
 - `generate()` is async, accepts an `AbortSignal` and reports progress.
 - CaDiCaL's `solve()` blocks its thread, so it always runs in a worker (worker threads in Node, Web Workers in the browser).
@@ -175,13 +182,13 @@ Each tile has variables for direction, belt/underground/splitter type and which 
 
 ### Tooling
 
-TypeScript, pnpm workspaces, Vitest, tsdown, `fflate` and `commander`.
+TypeScript, pnpm workspaces, Vitest, tsdown, Vite, `fflate` and `commander`.
 
 ## Next steps
 
 1. Confirm a few blueprints in Factorio.
-2. Web interface.
-3. Smaller networks for large sizes with more inputs than outputs.
+2. Smaller networks for large sizes with more inputs than outputs.
+3. Host the web page.
 4. Optionally, a guarantee that also draws evenly from the inputs.
 
 ## Sources

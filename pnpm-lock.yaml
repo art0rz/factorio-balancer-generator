@@ -39,7 +39,23 @@ importers:
         specifier: ^0.8.4
         version: 0.8.4
 
+  packages/web:
+    dependencies:
+      '@factorio-balancer/core':
+        specifier: workspace:*
+        version: link:../core
+      '@fontsource/titillium-web':
+        specifier: ^5.2.8
+        version: 5.3.1
+    devDependencies:
+      vite:
+        specifier: ^8.4.4
+        version: 8.4.4(@types/node@26.6.12)
+
 packages:
+
+  '@fontsource/titillium-web@5.3.1':
+    resolution: {integrity: sha512-txF29UZsXLU2PJIEGDB5gvgeyk97GX/M2gE4NYkO6eY3qQhAOhAwS/pbCagr68nneGJEuL3h7ZdXX/xVmhfxvA==}
 
   '@jridgewell/resolve-uri@3.1.3':
     resolution: {integrity: sha512-lhTtjtoEArWBjismtfS761S9Hlyn+nIZqOZVYoZ1Xn82PMNMVnk+jj/NhC4fAXGTs7ydONcJiR5vyQBTMDu27g==}
@@ -712,6 +728,8 @@ packages:
         optional: true
 
 snapshots:
+
+  '@fontsource/titillium-web@5.3.1': {}
 
   '@jridgewell/resolve-uri@3.1.3': {}
 

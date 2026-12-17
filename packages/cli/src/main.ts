@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { availableParallelism } from 'node:os';
-import { encodeBlueprint, generateBalancer, NoBalancerError, renderLayout, TIERS, toBlueprint, type Balancer, type GenerateProgress, type Tier } from '@factorio-balancer/core';
+import { balancerName, encodeBlueprint, generateBalancer, NoBalancerError, renderLayout, TIERS, toBlueprint, type Balancer, type GenerateProgress, type Tier } from '@factorio-balancer/core';
 import { createNodeRunner } from '@factorio-balancer/core/node';
 import { Command, InvalidArgumentError, Option } from 'commander';
 
@@ -76,23 +76,21 @@ async function run(inputs: number, outputs: number, options: CliOptions): Promis
 function createProgressPrinter(): (progress: GenerateProgress) => void {
   let last = '';
   return ({ best, solver }) => {
-    const found = best ? `Smallest so far: ${best.width}×${best.length}` : 'Making a first layout';
+    const found = best ? `Smallest so far: ${best.layout.width}×${best.layout.length}` : 'Making a first layout';
     const line = solver && solver.minimumLength > 1 ? `${found} (at width ${solver.width}, the length must be at least ${solver.minimumLength})` : found;
     if (line !== last) console.error(line);
     last = line;
   };
 }
 
-const nameOf = (balancer: Balancer) => `${balancer.inputs}→${balancer.outputs} balancer${balancer.guarantee === 'balanced' ? '' : ` (${balancer.guarantee})`}`;
-
 function summarize(balancer: Balancer, preview: boolean): string {
   const { width, length } = balancer.layout;
   const size = `${width}×${length} tiles, ${balancer.splitters} splitters, ${balancer.provenShortest ? 'shortest possible for this splitter network and width' : 'a smaller one may exist'}`;
-  return `${nameOf(balancer)}: ${size}${preview ? `\n\n${renderLayout(balancer.layout)}\n` : ''}`;
+  return `${balancerName(balancer)}: ${size}${preview ? `\n\n${renderLayout(balancer.layout)}\n` : ''}`;
 }
 
 function format(balancer: Balancer, kind: CliOptions['format']): string {
   if (kind === 'json') return JSON.stringify(balancer);
   if (kind === 'text') return renderLayout(balancer.layout);
-  return encodeBlueprint(toBlueprint(balancer.layout, balancer.tier, nameOf(balancer)));
+  return encodeBlueprint(toBlueprint(balancer.layout, balancer.tier, balancerName(balancer)));
 }

@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en" data-tier="yellow">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Generate Factorio belt balancers of any size and copy them as blueprints." />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%232b2c2d'/><path d='M3 4l5 4 5-4v3.500l-5 4-5-4z' fill='%23e2b13c'/></svg>" />
+    <title>Factorio balancer generator</title>
+  </head>
+  <body>
+    <form id="form" novalidate>
+      <h1>Balancer generator</h1>
+
+      <div class="ports">
+        <div class="field">
+          <label for="inputs">Inputs</label>
+          <div class="stepper">
+            <button type="button" data-step="-1" data-for="inputs" aria-label="One input less">−</button>
+            <input id="inputs" name="inputs" type="number" inputmode="numeric" min="1" required />
+            <button type="button" data-step="1" data-for="inputs" aria-label="One input more">+</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="outputs">Outputs</label>
+          <div class="stepper">
+            <button type="button" data-step="-1" data-for="outputs" aria-label="One output less">−</button>
+            <input id="outputs" name="outputs" type="number" inputmode="numeric" min="1" required />
+            <button type="button" data-step="1" data-for="outputs" aria-label="One output more">+</button>
+          </div>
+        </div>
+      </div>
+
+      <fieldset class="tiers">
+        <legend>Belts</legend>
+        <label><input type="radio" name="tier" value="yellow" /><span>Yellow</span></label>
+        <label><input type="radio" name="tier" value="red" /><span>Red</span></label>
+        <label><input type="radio" name="tier" value="blue" /><span>Blue</span></label>
+        <label title="Needs the Space Age expansion"><input type="radio" name="tier" value="green" /><span>Green</span></label>
+      </fieldset>
+
+      <fieldset class="guarantees">
+        <legend>Behaviour</legend>
+        <label>
+          <input type="radio" name="guarantee" value="balanced" />
+          <span><b>Balanced</b><small>Every output gets the same share.</small></span>
+        </label>
+        <label>
+          <input type="radio" name="guarantee" value="throughput-unlimited" />
+          <span><b>Throughput-unlimited</b><small>Also keeps full speed when some belts are blocked. Larger.</small></span>
+        </label>
+      </fieldset>
+
+      <div class="field">
+        <label for="seconds">Look for a smaller layout for</label>
+        <select id="seconds" name="seconds">
+          <option value="5">5 seconds</option>
+          <option value="30">30 seconds</option>
+          <option value="60">1 minute</option>
+          <option value="300">5 minutes</option>
+        </select>
+      </div>
+
+      <details id="limits">
+        <summary>Space limits</summary>
+        <div class="ports">
+          <div class="field">
+            <label for="width">Max width</label>
+            <input id="width" name="width" type="number" inputmode="numeric" min="1" placeholder="Any" />
+          </div>
+          <div class="field">
+            <label for="length">Max length</label>
+            <input id="length" name="length" type="number" inputmode="numeric" min="1" placeholder="Any" />
+          </div>
+        </div>
+        <p class="hint">Tight limits can make a size impossible.</p>
+      </details>
+
+      <p id="problem" class="problem" role="alert" hidden></p>
+      <button id="generate" class="primary" type="submit">Generate</button>
+    </form>
+
+    <main>
+      <header>
+        <div>
+          <h2 id="name">No balancer yet</h2>
+          <p id="size"></p>
+        </div>
+        <div class="search">
+          <p id="status" role="status"></p>
+          <div id="running" hidden>
+            <progress id="progress" max="1" value="0" aria-label="Search time used"></progress>
+            <button id="stop" type="button">Stop</button>
+          </div>
+        </div>
+      </header>
+
+      <section id="result" aria-label="Result" hidden>
+        <div class="blueprint">
+          <input id="blueprint" readonly spellcheck="false" aria-label="Blueprint string" />
+          <button id="copy" class="primary" type="button">Copy blueprint</button>
+        </div>
+        <ul id="materials" aria-label="Materials"></ul>
+      </section>
+
+      <section id="preview" aria-label="Layout" hidden>
+        <div class="toolbar">
+          <p>Belts enter at the top and leave at the bottom.</p>
+          <div>
+            <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
+            <button id="zoom-fit" type="button">Fit</button>
+            <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
+          </div>
+        </div>
+        <div id="viewport" tabindex="0" aria-label="Scrollable layout">
+          <div id="sheet"><canvas id="canvas" role="img"></canvas></div>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

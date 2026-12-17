@@ -1,14 +1,24 @@
 # Factorio balancer generator
 
-Generates belt balancers for Factorio 2.x as blueprint strings, for any number of inputs and outputs. It is a TypeScript library and a command-line tool. The library also runs in browsers.
-
-## Command line
+Generates belt balancers for Factorio 2.x as blueprint strings, for any number of inputs and outputs. It is a web page, a command-line tool and a TypeScript library.
 
 Needs Node 22.18 or later and pnpm.
 
 ```bash
 pnpm install && pnpm build
 ```
+
+## Web page
+
+```bash
+pnpm dev
+```
+
+Then open http://localhost:5173. Everything runs in the browser, without a server. The address holds the settings, so a link to a size can be shared.
+
+`pnpm build` puts the finished page in `packages/web/dist`. Any static host can serve those files, also from a subfolder. Copying with the button needs https or localhost.
+
+## Command line
 
 ```bash
 node packages/cli/dist/main.js 4 4
@@ -53,6 +63,8 @@ const runner = createWorkerRunner(
 ```
 
 With Vite, add `cadical-wasm` to `optimizeDeps.exclude` so its `.wasm` file is found.
+
+`onProgress` receives the best balancer so far. It is complete and checked, so a page can show it right away.
 
 ## What the balancers guarantee
 

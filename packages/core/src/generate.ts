@@ -29,8 +29,8 @@ export interface GenerateOptions {
 }
 
 export interface GenerateProgress {
-  /** The smallest layout so far. */
-  best: { width: number; length: number; splitters: number } | null;
+  /** The smallest balancer so far. It is complete and checked, so it is safe to use right away. */
+  best: Balancer | null;
   /** If the solver is running: the width it works on, and the shortest length it has not ruled out. */
   solver: { width: number; minimumLength: number } | null;
 }
@@ -45,6 +45,9 @@ export interface Balancer {
   /** No shorter layout of this splitter network exists at this width. Another network or width could be smaller. */
   provenShortest: boolean;
 }
+
+/** A short name, such as "4→3 balancer (throughput-unlimited)". */
+export const balancerName = ({ inputs, outputs, guarantee }: Balancer) => `${inputs}→${outputs} balancer${guarantee === 'balanced' ? '' : ` (${guarantee})`}`;
 
 /** No balancer fits in the given width and length. */
 export class NoBalancerError extends Error {
@@ -73,12 +76,12 @@ export async function generateBalancer(options: GenerateOptions): Promise<Balanc
   const plan = CATALOG.find((known) => known.inputs === inputs && known.outputs === outputs && known.guarantee === guarantee) ?? null;
   const solverPlan = goal === 'smallest' && plan && splitterCount(plan) <= MAX_SOLVER_SPLITTERS ? plan : null;
 
-  let best: { layout: Layout; splitters: number } | null = null;
+  let best: Balancer | null = null;
   let solver: GenerateProgress['solver'] = null;
-  const report = () => onProgress?.({ best: best && { width: best.layout.width, length: best.layout.length, splitters: best.splitters }, solver });
+  const report = () => onProgress?.({ best, solver });
   const consider = (layout: Layout, splitters: number) => {
     if (layout.length > maxLength || (best && areaOf(layout) >= areaOf(best.layout))) return;
-    best = { layout, splitters };
+    best = { inputs, outputs, guarantee, tier, splitters, layout, provenShortest: false };
     report();
   };
   const router = new Router({ kind: 'route', inputs, outputs, guarantee, plan, tunnelGap, maxWidth: width }, runner, seed, consider);
@@ -123,12 +126,12 @@ export async function generateBalancer(options: GenerateOptions): Promise<Balanc
   } else if (goal === 'smallest') await router.rounds(firstRound * 2, end, runner.concurrency, signal);
 
   // Assigned inside callbacks, which the type checker does not follow.
-  const result = best as { layout: Layout; splitters: number } | null;
+  const result = best as Balancer | null;
   if (!result) {
     const limits = [width && `${width} wide`, maxLength < Infinity && `${maxLength} long`].filter(Boolean).join(' and ');
     throw new NoBalancerError(`No ${inputs}→${outputs} layout found that is at most ${limits}`);
   }
-  return { inputs, outputs, guarantee, tier, ...result, provenShortest };
+  return { ...result, provenShortest };
 }
 
 const areaOf = ({ width, length }: Layout) => width * length;

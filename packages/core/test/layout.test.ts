@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { CATALOG } from '../src/catalog.generated.ts';
 import { decodeBlueprint, encodeBlueprint, toBlueprint } from '../src/blueprint.ts';
 import { meetsGuarantee } from '../src/flow.ts';
-import { generateBalancer, NoBalancerError } from '../src/generate.ts';
+import { generateBalancer, NoBalancerError, type Balancer } from '../src/generate.ts';
 import { checkLayout, runLayoutJob } from '../src/layout/job.ts';
 import { DIRECTIONS, type Entity, type Layout } from '../src/layout/layout.ts';
 import { traceLayout } from '../src/layout/trace.ts';
@@ -81,6 +81,15 @@ describe('generateBalancer', () => {
     } finally {
       runner.dispose();
     }
+  }, 60_000);
+
+  test('reports every improvement as a complete balancer', async () => {
+    const seen: Balancer[] = [];
+    const result = await generateBalancer({ inputs: 2, outputs: 4, runner: createInlineRunner(), timeLimitMs: 2_000, onProgress: ({ best }) => best && best !== seen.at(-1) && seen.push(best) });
+    const areas = seen.map(({ layout }) => layout.width * layout.length);
+    expect(areas).toEqual([...new Set(areas)].sort((a, b) => b - a));
+    expect(seen.at(-1)!.layout).toBe(result.layout);
+    expect(() => checkLayout(seen[0].layout, seen[0])).not.toThrow();
   }, 60_000);
 
   test('works without workers', async () => {

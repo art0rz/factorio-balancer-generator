@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "pnpm -r build",
+    "dev": "pnpm --filter @factorio-balancer/core build && pnpm --filter @factorio-balancer/web dev",
     "typecheck": "pnpm build && pnpm -r typecheck",
     "test": "pnpm build && vitest run"
   },

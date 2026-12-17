@@ -1,0 +1,75 @@
+import { describe, expect, test } from 'vitest';
+import { splitterTiles, type Entity, type Layout } from '@factorio-balancer/core';
+import { pointsFrom, prepareDrawing } from '../src/drawing.ts';
+import { listMaterials } from '../src/materials.ts';
+import { DEFAULT_REQUEST, formatRequest, parseRequest, readNumbers, type Request } from '../src/request.ts';
+
+describe('the address', () => {
+  test.each<Request>([
+    DEFAULT_REQUEST,
+    { inputs: 7, outputs: 12, tier: 'green', guarantee: 'throughput-unlimited', seconds: 300, width: 14, length: 90 },
+  ])('keeps every setting', (request) => {
+    expect(parseRequest(formatRequest(request))).toEqual(request);
+  });
+
+  test('falls back to the defaults for nonsense', () => {
+    expect(parseRequest('?in=0&out=-3&tier=toString&seconds=9999&width=wide&length=1.5')).toEqual(DEFAULT_REQUEST);
+  });
+});
+
+describe('readNumbers', () => {
+  const text = { inputs: '4', outputs: '3', width: '', length: '' };
+
+  test('reads valid fields, where empty limits mean none', () => {
+    expect(readNumbers(text)).toEqual({ inputs: 4, outputs: 3, width: null, length: null });
+  });
+
+  test.each([
+    [{ inputs: '' }, 'inputs'],
+    [{ outputs: '2.5' }, 'outputs'],
+    [{ inputs: '1', outputs: '1' }, 'outputs'],
+    [{ width: '3' }, 'width'],
+    [{ length: '0' }, 'length'],
+  ])('points at the wrong field in %o', (changes, field) => {
+    expect(readNumbers({ ...text, ...changes })).toMatchObject({ field });
+  });
+});
+
+const entity = (kind: Entity['kind'], x: number, y: number, direction: Entity['direction']): Entity => ({ kind, x, y, direction });
+const layout: Layout = {
+  width: 2,
+  length: 5,
+  tunnelGap: 4,
+  inputColumns: [0, 1],
+  outputColumns: [0, 1],
+  entities: [entity('splitter', 1, 0, 2), entity('tunnel-entrance', 0, 1, 2), entity('belt', 1, 1, 2), entity('belt', 1, 2, 3), entity('belt', 0, 2, 2), entity('tunnel-exit', 0, 4, 2)],
+};
+
+test('counts materials by their names in the game', () => {
+  expect(listMaterials(layout, 'red')).toEqual([
+    { name: 'fast transport belt', count: 3 },
+    { name: 'fast underground belt', count: 2 },
+    { name: 'fast splitter', count: 1 },
+  ]);
+});
+
+test('finds where belts turn and how long tunnels are', () => {
+  const { entersFrom, tunnelLength, usedSides, rows } = prepareDrawing(layout);
+  const [, entrance, straight, turn, after] = layout.entities;
+  expect([straight, turn, after].map((belt) => entersFrom.get(belt))).toEqual([2, 2, 3]);
+  expect(tunnelLength.get(entrance)).toBe(3);
+  expect(usedSides.get(layout.entities[0])).toEqual([true, true, true, true]);
+  expect(rows.map((row) => row.length)).toEqual([1, 2, 2, 0, 1]);
+});
+
+test('knows which sides of a splitter are unused', () => {
+  const splitter = entity('splitter', 1, 1, 2);
+  const oneInTwoOut: Layout = { ...layout, length: 2, inputColumns: [1], outputColumns: [0, 1], entities: [entity('belt', 1, 0, 2), splitter] };
+  expect(prepareDrawing(oneInTwoOut).usedSides.get(splitter)).toEqual([true, false, true, true]);
+});
+
+test.each([0, 1, 2, 3] as const)('draws the right half of a splitter where the blueprint has it, facing %i', (direction) => {
+  const [left, right] = splitterTiles(entity('splitter', 5, 5, direction));
+  const drawn = pointsFrom(left[0], left[1], direction)(1, 0);
+  expect([drawn[0] - right[0], drawn[1] - right[1]].map(Math.abs)).toEqual([0, 0]);
+});

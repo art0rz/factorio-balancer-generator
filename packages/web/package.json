@@ -1,0 +1,19 @@
+{
+  "name": "@factorio-balancer/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@factorio-balancer/core": "workspace:*",
+    "@fontsource/titillium-web": "^5.2.8"
+  },
+  "devDependencies": {
+    "vite": "^8.4.4"
+  }
+}
