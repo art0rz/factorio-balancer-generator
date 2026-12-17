@@ -41,6 +41,9 @@ export class Placement {
   readonly south: Int32Array;
   /** Per tile: the splitter index, or NONE. */
   readonly splitter: Int32Array;
+  /** The first and last row changed since the last `copyChanges` or `copyFrom`. None if first > last. */
+  firstChanged = Infinity;
+  lastChanged = -1;
 
   constructor(network: Network, ends: Ends, width: number, rowCount: number) {
     const size = width * rowCount;
@@ -61,6 +64,25 @@ export class Placement {
     this.north.set(other.north);
     this.south.set(other.south);
     this.splitter.set(other.splitter);
+    this.firstChanged = Infinity;
+    this.lastChanged = -1;
+  }
+
+  /**
+   * Makes two placements equal again that only differ in the rows that one of them has changed
+   * since they were equal. Much faster than copying everything.
+   */
+  copyChanges(other: Placement): void {
+    const end = (Math.max(this.lastChanged, other.lastChanged) + 1) * this.width;
+    for (let tile = Math.min(this.firstChanged, other.firstChanged) * this.width; tile < end; tile++) {
+      this.kind[tile] = other.kind[tile];
+      this.north[tile] = other.north[tile];
+      this.south[tile] = other.south[tile];
+      this.splitter[tile] = other.splitter[tile];
+    }
+    this.rowOf.set(other.rowOf);
+    this.firstChanged = other.firstChanged = Infinity;
+    this.lastChanged = other.lastChanged = -1;
   }
 
   clone(): Placement {
@@ -74,6 +96,7 @@ export class Placement {
     this.north[tile] = north;
     this.south[tile] = south;
     this.splitter[tile] = splitter;
+    this.markChanged(tile);
   }
 
   clear(tile: number): void {
@@ -81,11 +104,24 @@ export class Placement {
   }
 
   swap(a: number, b: number): void {
-    for (const plane of [this.kind, this.north, this.south, this.splitter]) {
-      const value = plane[a];
-      plane[a] = plane[b];
-      plane[b] = value;
-    }
+    swapValues(this.kind, a, b);
+    swapValues(this.north, a, b);
+    swapValues(this.south, a, b);
+    swapValues(this.splitter, a, b);
+    this.markChanged(a);
+    this.markChanged(b);
+  }
+
+  /** Crosses the two belts on one side of a splitter. */
+  swapArcs(side: 'north' | 'south', west: number): void {
+    swapValues(this[side], west, west + 1);
+    this.markChanged(west);
+  }
+
+  private markChanged(tile: number): void {
+    const row = Math.floor(tile / this.width);
+    if (row < this.firstChanged) this.firstChanged = row;
+    if (row > this.lastChanged) this.lastChanged = row;
   }
 
   /** The first and last row that this arc passes between its ends. Empty if first > last. */
@@ -109,6 +145,12 @@ export class Placement {
     const splitter = this.ends.consumer[arc];
     return splitter === NONE ? this.rowCount - 1 : this.rowOf[splitter];
   }
+}
+
+function swapValues(values: Int32Array, a: number, b: number): void {
+  const value = values[a];
+  values[a] = values[b];
+  values[b] = value;
 }
 
 /**
@@ -242,8 +284,7 @@ export function mutate(placement: Placement, rng: Rng): boolean {
   if (choice < 0.3) {
     const tile = kind[at(x)] === SPLITTER_EAST ? at(x) - 1 : at(x);
     if (kind[tile] !== SPLITTER_WEST) return false;
-    const side = rng.int(2) === 0 ? placement.north : placement.south;
-    [side[tile], side[tile + 1]] = [side[tile + 1], side[tile]];
+    placement.swapArcs(rng.int(2) === 0 ? 'north' : 'south', tile);
     return true;
   }
   // Most changes are local, because distant swaps rarely help once the layout has taken shape.

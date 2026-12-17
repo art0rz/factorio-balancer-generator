@@ -1,4 +1,4 @@
-import { canTestEveryCombination, meetsGuarantee, passesQuickCheck, type Guarantee } from './flow.ts';
+import { canTestEveryCombination, findFault, hasFault, meetsGuarantee, passesQuickCheck, type Fault, type Guarantee } from './flow.ts';
 import { buildNetwork, buildUniversalNetwork, connectInSeries, removeArc, removeSplitter, reverseNetwork, type Construction, type Network } from './network.ts';
 import { createRng, type Rng } from './random.ts';
 
@@ -59,20 +59,33 @@ function buildCandidate(inputs: number, outputs: number, shape: Shape, construct
 }
 
 /**
- * Removes splitters and belts for as long as the network keeps working. Only the quick check runs
- * on every step. The full one runs at the end, and undoes steps until it passes. Networks that are
- * too large to test completely are left alone: they are known constructions, and changing them
- * could add faults that testing would miss.
+ * Removes splitters and belts for as long as the network keeps working. `start` must pass the full
+ * check. Only the quick check runs on every step; the full one runs when nothing more can go, and
+ * undoes steps until it passes. Faults that it finds are tested on every later step, so the next
+ * try goes another way. Networks that are too large to test completely are left alone: they are
+ * known constructions, and changing them could add faults that testing would miss.
  */
 function shrink(start: Network, guarantee: Guarantee, rng: Rng, end: number): Network {
   if (!canTestEveryCombination(start.inputs.length, start.outputs.length, guarantee)) return start;
-  const steps = [start];
-  for (let smaller: Network | null = start; smaller; smaller = findSmaller(smaller, guarantee, rng, end)) steps.push(smaller);
-  while (steps.length > 1 && !meetsGuarantee(steps.at(-1)!, guarantee)) steps.pop();
-  return steps.at(-1)!;
+  const faults: Fault[] = [];
+  let checked = start;
+  while (true) {
+    const steps: Network[] = [];
+    for (let next = findSmaller(checked, guarantee, faults, rng, end); next; next = findSmaller(next, guarantee, faults, rng, end)) steps.push(next);
+    if (steps.length === 0) return checked;
+    for (let smallest = steps.pop(); smallest; smallest = steps.pop()) {
+      if (hasFault(smallest, faults)) continue;
+      const fault = findFault(smallest, guarantee);
+      if (!fault) {
+        checked = smallest;
+        break;
+      }
+      faults.push(fault);
+    }
+  }
 }
 
-function findSmaller(network: Network, guarantee: Guarantee, rng: Rng, end: number): Network | null {
+function findSmaller(network: Network, guarantee: Guarantee, faults: readonly Fault[], rng: Rng, end: number): Network | null {
   const moves = rng.shuffle([
     ...network.splitters.flatMap((_, i) => [() => removeSplitter(network, i, false), () => removeSplitter(network, i, true)]),
     ...Array.from({ length: network.arcCount }, (_, arc) => () => removeArc(network, arc)),
@@ -80,7 +93,7 @@ function findSmaller(network: Network, guarantee: Guarantee, rng: Rng, end: numb
   for (const move of moves) {
     if (performance.now() > end) return null;
     const candidate = move();
-    if (candidate && candidate.splitters.length < network.splitters.length && passesQuickCheck(candidate, guarantee, rng, 60)) return candidate;
+    if (candidate && candidate.splitters.length < network.splitters.length && !hasFault(candidate, faults) && passesQuickCheck(candidate, guarantee, rng, 60)) return candidate;
   }
   return null;
 }

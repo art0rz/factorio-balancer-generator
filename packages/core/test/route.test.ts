@@ -56,3 +56,30 @@ test('every random change to a placement still gives a valid layout', () => {
   }
   expect(checked).toBeGreaterThan(50);
 }, 120_000);
+
+test('measuring only the changed rows gives the same result as measuring everything', () => {
+  const network = buildNetwork(16, 16, { construction: 'benes', width: 16 })!;
+  const ends = findEnds(network);
+  const rng = createRng(1);
+  const rows = assignRows(network, ends, rng);
+  const width = neededWidth(network, ends, rows) + 2;
+  const router = new ChannelRouter(width, network.arcCount, 4);
+  const judge = new ChannelRouter(width, network.arcCount, 4);
+  const current = createPlacement(network, ends, rows, width);
+  const candidate = current.clone();
+  router.measure(current, Infinity);
+  router.keep();
+  let kept = 0;
+  for (let i = 0; i < 5000; i++) {
+    candidate.copyChanges(current);
+    if (!mutate(candidate, rng)) continue;
+    const size = router.measureChange(candidate, Infinity);
+    expect(size).toEqual(judge.measure(candidate, Infinity));
+    // Skipping some checks that the next change builds on the kept placement, not on the last one.
+    if (!size || rng.int(2) === 0) continue;
+    router.keep();
+    current.copyChanges(candidate);
+    kept++;
+  }
+  expect(kept).toBeGreaterThan(500);
+});

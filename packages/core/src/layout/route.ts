@@ -51,14 +51,12 @@ const COLD = 0.07;
 
 /** Simulated annealing: accepts changes that make things worse, less and less often. */
 function improve(start: Placement, router: ChannelRouter, end: number, rng: Rng): Placement {
-  const costOf = (placement: Placement, limit: number) => {
-    const size = router.measure(placement, limit);
-    return size ? size.length + size.runLength * RUN_COST : Infinity;
-  };
+  const costOf = (size: { length: number; runLength: number } | null) => (size ? size.length + size.runLength * RUN_COST : Infinity);
   const current = start.clone();
   const candidate = start.clone();
   const best = start.clone();
-  let cost = costOf(start, Infinity);
+  let cost = costOf(router.measure(start, Infinity));
+  router.keep();
   let bestCost = cost;
   const begin = performance.now();
   let temperature = HOT;
@@ -68,13 +66,14 @@ function improve(start: Placement, router: ChannelRouter, end: number, rng: Rng)
       if (begin + elapsed >= end) return best;
       temperature = HOT * (COLD / HOT) ** (elapsed / (end - begin));
     }
-    candidate.copyFrom(current);
+    candidate.copyChanges(current);
     if (!mutate(candidate, rng)) continue;
     // Deciding first how much worse is acceptable means hopeless candidates need not be finished.
     const limit = cost - temperature * Math.log(1 - rng.next());
-    const next = costOf(candidate, limit);
+    const next = costOf(router.measureChange(candidate, limit));
     if (next > limit) continue;
-    current.copyFrom(candidate);
+    router.keep();
+    current.copyChanges(candidate);
     cost = next;
     if (cost >= bestCost) continue;
     best.copyFrom(current);

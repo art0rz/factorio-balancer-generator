@@ -18,96 +18,198 @@ const TOLERANCE = 1e-6;
 const MAX_ROUNDS = 20_000;
 
 /**
- * Returns the flow on every arc for the given belt capacities (0 to 1).
+ * Simulates one network under different loads. Checks run this millions of times, so it reuses flat
+ * arrays instead of creating anything per load.
  *
  * Each arc has an offer (what its producer could send) and an acceptance (what its consumer could
  * take). Starting from empty belts, offers only rise and acceptances only fall, so this settles.
- * Networks with loops can settle very slowly when supply and demand are almost equal. Returns null
- * if that takes too long.
+ * Networks with loops can settle very slowly when supply and demand are almost equal.
  */
-export function steadyState(network: Network, inputCapacity: readonly number[], outputCapacity: readonly number[]): Float64Array | null {
-  return settle(network, inputCapacity, outputCapacity, () => false);
+class Simulation {
+  /** Capacity of every input and output belt, 0 to 1. Set these before a run. */
+  readonly supply: Float64Array;
+  readonly demand: Float64Array;
+  private readonly inputs: Int32Array;
+  private readonly outputs: Int32Array;
+  /** Four arcs per splitter: both inputs, then both outputs. */
+  private readonly ports: Int32Array;
+  private readonly offer: Float64Array;
+  private readonly accept: Float64Array;
+
+  constructor({ arcCount, splitters, inputs, outputs }: Network) {
+    this.supply = new Float64Array(inputs.length);
+    this.demand = new Float64Array(outputs.length);
+    this.inputs = Int32Array.from(inputs);
+    this.outputs = Int32Array.from(outputs);
+    // One extra slot, at the end, stands in for unconnected ports: it offers and accepts nothing.
+    this.offer = new Float64Array(arcCount + 1);
+    this.accept = new Float64Array(arcCount + 1);
+    this.ports = Int32Array.from(splitters.flatMap((splitter) => [...splitter.in, ...splitter.out]), (arc) => (arc === NONE ? arcCount : arc));
+  }
+
+  /** The flow on every arc once nothing changes any more, or null if that takes too long. */
+  settle(): Float64Array | null {
+    this.reset();
+    for (let round = 0; this.step() > SETTLED; round++) if (round >= MAX_ROUNDS) return null;
+    return this.offer.subarray(0, -1).map((value, arc) => Math.min(value, this.accept[arc]));
+  }
+
+  // The checks below stop as soon as the offers at the outputs settle the question. Those only
+  // rise, so that can be long before the rest is stable.
+
+  /** Whether all outputs, which must be fully open, get the same share of the supply. */
+  isBalanced(): boolean {
+    const { offer, outputs } = this;
+    const expected = Math.min(sum(this.supply), outputs.length) / outputs.length;
+    this.reset();
+    for (let round = 0; round <= MAX_ROUNDS; round++) {
+      const change = this.step();
+      let isReached = true;
+      for (let i = 0; i < outputs.length; i++) {
+        const missing = expected - offer[outputs[i]];
+        if (missing < -TOLERANCE) return false;
+        if (missing >= TOLERANCE) isReached = false;
+      }
+      if (isReached) return true;
+      if (change <= SETTLED) return false;
+    }
+    return false;
+  }
+
+  /** Whether the total flow is as high as the supply and demand allow. */
+  hasFullThroughput(): boolean {
+    const { offer, outputs, demand } = this;
+    const expected = Math.min(sum(this.supply), sum(demand));
+    this.reset();
+    for (let round = 0; round <= MAX_ROUNDS; round++) {
+      const change = this.step();
+      let total = 0;
+      for (let i = 0; i < outputs.length; i++) total += Math.min(offer[outputs[i]], demand[i]);
+      if (Math.abs(total - expected) < TOLERANCE) return true;
+      if (change <= SETTLED) return false;
+    }
+    return false;
+  }
+
+  private reset(): void {
+    const { offer, accept, inputs, outputs, supply, demand } = this;
+    offer.fill(0);
+    accept.fill(1);
+    accept[accept.length - 1] = 0;
+    for (let i = 0; i < inputs.length; i++) offer[inputs[i]] = supply[i];
+    for (let i = 0; i < outputs.length; i++) accept[outputs[i]] = demand[i];
+  }
+
+  /** Updates every splitter once. Returns the largest change. */
+  private step(): number {
+    const { offer, accept, ports } = this;
+    const unused = offer.length - 1;
+    let change = 0;
+    for (let port = 0; port < ports.length; port += 4) {
+      const a = ports[port];
+      const b = ports[port + 1];
+      const c = ports[port + 2];
+      const d = ports[port + 3];
+      const offerA = offer[a];
+      const offerB = offer[b];
+      const acceptC = accept[c];
+      const acceptD = accept[d];
+      const offered = offerA + offerB;
+      const accepted = acceptC + acceptD;
+      // An even split, or more to one side if the other cannot take its half.
+      if (c !== unused) {
+        const next = Math.min(1, Math.max(offered / 2, offered - acceptD));
+        change = Math.max(change, next - offer[c]);
+        offer[c] = next;
+      }
+      if (d !== unused) {
+        const next = Math.min(1, Math.max(offered / 2, offered - acceptC));
+        change = Math.max(change, next - offer[d]);
+        offer[d] = next;
+      }
+      if (a !== unused) {
+        const next = Math.min(1, Math.max(accepted / 2, accepted - offerB));
+        change = Math.max(change, accept[a] - next);
+        accept[a] = next;
+      }
+      if (b !== unused) {
+        const next = Math.min(1, Math.max(accepted / 2, accepted - offerA));
+        change = Math.max(change, accept[b] - next);
+        accept[b] = next;
+      }
+    }
+    return change;
+  }
+}
+
+function sum(values: Float64Array): number {
+  let total = 0;
+  for (let i = 0; i < values.length; i++) total += values[i];
+  return total;
 }
 
 /**
- * Like `steadyState`, but also stops once `isDecided` is true for the offers so far. The offers at
- * the network's outputs only rise, so they can settle a question long before the rest is stable.
+ * Returns the flow on every arc for the given belt capacities (0 to 1). Returns null if the network
+ * takes too long to settle.
  */
-function settle(network: Network, inputCapacity: readonly number[], outputCapacity: readonly number[], isDecided: (offer: Float64Array) => boolean): Float64Array | null {
-  // One extra slot, at the end, stands in for unconnected ports: it offers and accepts nothing.
-  const unused = network.arcCount;
-  const offer = new Float64Array(unused + 1);
-  const accept = new Float64Array(unused + 1).fill(1);
-  accept[unused] = 0;
-  network.inputs.forEach((arc, i) => (offer[arc] = inputCapacity[i]));
-  network.outputs.forEach((arc, i) => (accept[arc] = outputCapacity[i]));
-  const ports = network.splitters.map((s) => [...s.in, ...s.out].map((arc) => (arc === NONE ? unused : arc)));
-
-  let change = 1;
-  const update = (values: Float64Array, arc: number, value: number) => {
-    if (arc === unused) return;
-    const next = value > 1 ? 1 : value;
-    const delta = Math.abs(next - values[arc]);
-    if (delta > change) change = delta;
-    values[arc] = next;
-  };
-  for (let round = 0; change > SETTLED; round++) {
-    if (round > MAX_ROUNDS) return null;
-    change = 0;
-    for (const [a, b, c, d] of ports) {
-      const offered = offer[a] + offer[b];
-      const accepted = accept[c] + accept[d];
-      const offerC = Math.max(offered / 2, offered - accept[d]);
-      const offerD = Math.max(offered / 2, offered - accept[c]);
-      const acceptA = Math.max(accepted / 2, accepted - offer[b]);
-      const acceptB = Math.max(accepted / 2, accepted - offer[a]);
-      update(offer, c, offerC);
-      update(offer, d, offerD);
-      update(accept, a, acceptA);
-      update(accept, b, acceptB);
-    }
-    if (isDecided(offer)) break;
-  }
-  return offer.subarray(0, unused).map((value, arc) => Math.min(value, accept[arc]));
-}
-
-const near = (a: number, b: number) => Math.abs(a - b) < TOLERANCE;
-const sum = (values: readonly number[]) => values.reduce((a, b) => a + b, 0);
-
-function isBalancedFor(network: Network, inputCapacity: number[]): boolean {
-  const { outputs } = network;
-  const expected = Math.min(sum(inputCapacity), outputs.length) / outputs.length;
-  const isAbove = (offer: Float64Array) => outputs.some((arc) => offer[arc] > expected + TOLERANCE);
-  const isReached = (offer: Float64Array) => outputs.every((arc) => near(offer[arc], expected));
-  const flow = settle(network, inputCapacity, outputs.map(() => 1), (offer) => isAbove(offer) || isReached(offer));
-  return flow !== null && isReached(flow);
-}
-
-function hasFullThroughputFor(network: Network, inputCapacity: number[], outputCapacity: number[]): boolean {
-  const { outputs } = network;
-  const expected = Math.min(sum(inputCapacity), sum(outputCapacity));
-  const isReached = (offer: Float64Array) => near(outputs.reduce((total, arc, i) => total + Math.min(offer[arc], outputCapacity[i]), 0), expected);
-  const flow = settle(network, inputCapacity, outputCapacity, isReached);
-  return flow !== null && isReached(flow);
+export function steadyState(network: Network, inputCapacity: readonly number[], outputCapacity: readonly number[]): Float64Array | null {
+  const simulation = new Simulation(network);
+  simulation.supply.set(inputCapacity);
+  simulation.demand.set(outputCapacity);
+  return simulation.settle();
 }
 
 /** Blocked, full or partly full belts, in a mix that tends to expose faults quickly. */
-function randomCapacities(count: number, rng: Rng): number[] {
-  return Array.from({ length: count }, () => {
+function setRandom(capacities: Float64Array, rng: Rng): void {
+  for (let i = 0; i < capacities.length; i++) {
     const kind = rng.next();
-    return kind < 0.35 ? 0 : kind < 0.75 ? 1 : rng.next();
+    capacities[i] = kind < 0.35 ? 0 : kind < 0.75 ? 1 : rng.next();
+  }
+}
+
+/** Opens the belts whose bit is set, and blocks the others. */
+function setSwitches(capacities: Float64Array, bits: number): void {
+  for (let i = 0; i < capacities.length; i++) capacities[i] = (bits >> i) & 1;
+}
+
+/** Belt capacities under which a network does not do what it should. */
+export interface Fault {
+  supply: Float64Array;
+  demand: Float64Array;
+  broken: 'balance' | 'throughput';
+}
+
+const faultOf = ({ supply, demand }: Simulation, broken: Fault['broken']): Fault => ({ supply: supply.slice(), demand: demand.slice(), broken });
+
+/** Whether a network fails under any of these loads, which made similar networks fail. */
+export function hasFault(network: Network, faults: readonly Fault[]): boolean {
+  const simulation = new Simulation(network);
+  return faults.some(({ supply, demand, broken }) => {
+    simulation.supply.set(supply);
+    simulation.demand.set(demand);
+    return !(broken === 'balance' ? simulation.isBalanced() : simulation.hasFullThroughput());
   });
 }
 
 /** Cheap test for rejecting bad candidates: full load, then random loads. */
 export function passesQuickCheck(network: Network, guarantee: Guarantee, rng: Rng, samples: number): boolean {
-  if (!isBalancedFor(network, network.inputs.map(() => 1))) return false;
+  return findFaultQuickly(new Simulation(network), guarantee, rng, samples) === null;
+}
+
+function findFaultQuickly(simulation: Simulation, guarantee: Guarantee, rng: Rng, samples: number): Fault | null {
+  const { supply, demand } = simulation;
+  supply.fill(1);
+  demand.fill(1);
+  if (!simulation.isBalanced()) return faultOf(simulation, 'balance');
   for (let i = 0; i < samples; i++) {
-    const inputCapacity = randomCapacities(network.inputs.length, rng);
-    if (!isBalancedFor(network, inputCapacity)) return false;
-    if (guarantee === 'throughput-unlimited' && !hasFullThroughputFor(network, inputCapacity, randomCapacities(network.outputs.length, rng))) return false;
+    setRandom(supply, rng);
+    demand.fill(1);
+    if (!simulation.isBalanced()) return faultOf(simulation, 'balance');
+    if (guarantee === 'balanced') continue;
+    setRandom(demand, rng);
+    if (!simulation.hasFullThroughput()) return faultOf(simulation, 'throughput');
   }
-  return true;
+  return null;
 }
 
 /** Most on/off belt combinations that `meetsGuarantee` will try one by one. */
@@ -126,20 +228,36 @@ export function canTestEveryCombination(inputs: number, outputs: number, guarant
  * 65,536, plus random partial loads. This is a numerical test, not a proof.
  */
 export function meetsGuarantee(network: Network, guarantee: Guarantee, seed = 1): boolean {
+  return findFault(network, guarantee, seed) === null;
+}
+
+/** Like `meetsGuarantee`, but returns the first load that goes wrong, or null if there is none. */
+export function findFault(network: Network, guarantee: Guarantee, seed = 1): Fault | null {
   const rng = createRng(seed);
   const inputs = network.inputs.length;
   const outputs = network.outputs.length;
-  const switches = (bits: number, count: number) => Array.from({ length: count }, (_, i) => Math.floor(bits / 2 ** i) % 2);
+  const simulation = new Simulation(network);
+  const { supply, demand } = simulation;
+  const testRandomLoads = (samples: number) => findFaultQuickly(simulation, guarantee, rng, samples);
 
-  if (!passesQuickCheck(network, guarantee, rng, 200)) return false;
-  if (canTestEveryCombination(inputs, outputs, 'balanced')) {
-    for (let on = 1; on < 2 ** inputs; on++) if (!isBalancedFor(network, switches(on, inputs))) return false;
-  } else if (!passesQuickCheck(network, guarantee, rng, 2000)) return false;
-
-  if (guarantee === 'balanced') return true;
-  if (!canTestEveryCombination(inputs, outputs, guarantee)) return passesQuickCheck(network, guarantee, rng, 2000);
-  for (let on = 1; on < 2 ** inputs; on++) {
-    for (let open = 1; open < 2 ** outputs; open++) if (!hasFullThroughputFor(network, switches(on, inputs), switches(open, outputs))) return false;
+  const canTestEveryInput = canTestEveryCombination(inputs, outputs, 'balanced');
+  const fault = testRandomLoads(canTestEveryInput ? 200 : 2200);
+  if (fault) return fault;
+  if (canTestEveryInput) {
+    demand.fill(1);
+    for (let on = 1; on < 2 ** inputs; on++) {
+      setSwitches(supply, on);
+      if (!simulation.isBalanced()) return faultOf(simulation, 'balance');
+    }
   }
-  return true;
+  if (guarantee === 'balanced') return null;
+  if (!canTestEveryCombination(inputs, outputs, guarantee)) return testRandomLoads(2000);
+  for (let on = 1; on < 2 ** inputs; on++) {
+    setSwitches(supply, on);
+    for (let open = 1; open < 2 ** outputs; open++) {
+      setSwitches(demand, open);
+      if (!simulation.hasFullThroughput()) return faultOf(simulation, 'throughput');
+    }
+  }
+  return null;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { CATALOG } from '../src/catalog.generated.ts';
-import { meetsGuarantee, passesQuickCheck, steadyState } from '../src/flow.ts';
+import { findFault, hasFault, meetsGuarantee, passesQuickCheck, steadyState } from '../src/flow.ts';
 import { buildNetwork, buildUniversalNetwork, NONE, normalize, removeSplitter, reverseNetwork, type Network } from '../src/network.ts';
 import { splitterCount } from '../src/plan.ts';
 import { createRng } from '../src/random.ts';
@@ -135,4 +135,14 @@ describe('catalog', () => {
       expect(splitterCount(plan)).toBeGreaterThan(0);
     }
   });
+});
+
+test('a fault describes a load that the network fails under, and others do not', () => {
+  const balance = buildNetwork(4, 3, { construction: 'benes', width: 4 })!;
+  expect(hasFault(balance, [findFault(balance, 'balanced')!])).toBe(true);
+  const throughput = findFault(butterfly(4), 'throughput-unlimited')!;
+  expect(throughput.broken).toBe('throughput');
+  expect(hasFault(butterfly(4), [throughput])).toBe(true);
+  expect(hasFault(benes(4), [throughput])).toBe(false);
+  expect(findFault(benes(4), 'throughput-unlimited')).toBeNull();
 });
