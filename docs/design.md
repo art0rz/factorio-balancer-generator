@@ -76,17 +76,17 @@ Measured on the laptop used for the spike, with yellow belts.
 
 **Every size works.** With one thread and a limit of 3 seconds per size, the router made all 510 balancers up to 16→16 (255 sizes, both guarantees), and 10 larger ones up to 64→48. All passed a second check with other random loads, by an older and separate version of the flow check.
 
-Sizes of some layouts, as width×length. Results vary with the seed: four runs of 9→9 gave 630 to 780 tiles.
+Sizes of some layouts, as width×length. Results vary with the seed: four runs of 9→9 gave 600 to 656 tiles.
 
 | Balancer | Splitters | One thread, 5 s | Default: 15 threads, 60 s |
 | --- | --- | --- | --- |
 | 4→4 | 4 | 5×5 | 5×5 |
-| 8→8 | 12 | 9×16 | 8×11 |
-| 7→5 | 21 | 16×26 | 10×33 |
-| 9→9 | 27 | 26×50 | 16×44 |
-| 16→16 | 32 | 17×36 | 19×33 |
-| 16→9 | 87, then 76 | 22×160 | 20×124 |
-| 8→8 throughput-unlimited | 20 | 10×26 | 10×25 |
+| 8→8 | 12 | 9×15 | 8×11 |
+| 7→5 | 21 | 12×32 | 11×27 |
+| 9→9 | 27 | 18×46 | 20×31 |
+| 16→16 | 32 | 17×46 | 19×32 |
+| 16→9 | 81, then 63 | 26×115 | 19×83 |
+| 8→8 throughput-unlimited | 20 | 9×28 | 9×27 |
 
 **Weak spot: large sizes with more inputs than outputs**, such as 16→9. Their networks first merge and then balance, which takes many splitters.
 
@@ -96,9 +96,10 @@ Lessons that shaped the code:
 
 - **Only shrink networks that can be tested completely.** Above 16 belts in total there are too many on/off combinations to try for the throughput guarantee. Shrunk networks of that size passed thousands of random loads and still had faults, in 9 of 255 sizes. Those sizes now use the unshrunk construction. Nothing failed in 15,000 random load sets for each of 92 such networks.
 - **Judge a network by its outputs.** Close to a critical load, belts inside a network keep adjusting for a very long time. The flow at the outputs only rises, so a test can stop once the outputs reach their target.
-- **Remember faults.** When shrinking goes too far, the full check finds a load that breaks the network. Testing that load first on every later step avoids repeating slow checks, and sends the search another way. Together with the faster code below, this brought 16→9 from 24×331 to 20×124.
+- **Remember faults.** When shrinking goes too far, the full check finds a load that breaks the network. Testing that load first on every later step avoids repeating slow checks, and sends the search another way. Together with the faster code below, this brought 16→9 from 24×331 to 19×83.
 - **Only redo what changed.** A random change touches a few rows, so the router reconnects from the first changed row, and stops once a row starts from the same situation as before. That is 2 to 5 times faster.
-- **Plain loops over flat arrays** made the flow check 2 to 10 times faster. A GPU would suit only this part, because the router and the solver work in dependent steps. It has no 64-bit numbers in browsers either.
+- **WebAssembly for the two slowest loops.** Measuring a placement and testing a network are written in AssemblyScript, and run 2 to 4 and 3 to 6 times faster than the same code in TypeScript. The flow check gains from testing 8 loads at once. With the same time limit, layouts became 3% (16→16) to 31% (12→9) smaller, on average over 24 seeds. C was only 10 to 45% faster than AssemblyScript in an experiment, and 32-bit numbers would double the speed of the flow check but are less precise.
+- **No GPU.** It would suit only the flow check, because the router and the solver work in dependent steps. It has no 64-bit numbers in browsers either.
 - **Networks with fewer belt colours are much faster to solve**, even with the same number of splitters. The catalog prefers them.
 - **Odd widths are hard for the solver**, so it gets an even width by default.
 - **Redundant clauses matter.** Rules for unused splitter sides are only added when a network has some; always adding them halved the number of seeds that solved 5→5 within a minute.
@@ -126,9 +127,11 @@ Workspace packages:
 
 Core modules, in `packages/core/src`:
 
-- **`network`**, **`flow`**: network constructions, and the steady-state simulator with the checks for each guarantee.
+- **`network`**, **`flow`**: network constructions, and the steady-state simulator with the checks for each guarantee. This plain code judges every final layout.
+- **`checker`**: the same checks in WebAssembly, for the many candidates during a search.
 - **`synthesize`**, **`plan`**, **`catalog.generated`**: search for small networks, find interchangeable belts, and the stored results up to 8→8.
-- **`layout/placement`**, **`layout/channels`**, **`layout/route`**: the router.
+- **`layout/placement`**, **`layout/channels`**, **`layout/route`**: the router. **`layout/measurer`** measures placements in WebAssembly; `channels` makes the final layout.
+- **`assembly`**, **`assembly.generated`**: load the WebAssembly, which is stored in the code as text, so that there are no extra files to serve. The source is in `packages/core/assembly`. Both parts have a TypeScript twin, and tests compare the two.
 - **`layout/encode`**, **`layout/solver`**, **`search`**: the SAT encoding, the solver interface, and which lengths to try when.
 - **`layout/trace`**, **`layout/job`**: the independent check, and the jobs that workers run.
 - **`generate`**, **`runner`**: divides the time between router and solver, and the worker pool.
@@ -187,7 +190,7 @@ Each tile has variables for direction, belt/underground/splitter type and which 
 
 ### Tooling
 
-TypeScript, pnpm workspaces, Vitest, tsdown, Vite, `fflate` and `commander`.
+TypeScript, pnpm workspaces, Vitest, tsdown, Vite, AssemblyScript, `fflate` and `commander`.
 
 ## Next steps
 

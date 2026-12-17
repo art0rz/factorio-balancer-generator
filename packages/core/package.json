@@ -27,10 +27,14 @@
   "scripts": {
     "build": "tsdown",
     "typecheck": "tsc -p .",
-    "catalog": "node scripts/build-catalog.ts"
+    "catalog": "node scripts/build-catalog.ts",
+    "assembly": "node scripts/build-assembly.ts"
   },
   "dependencies": {
     "cadical-wasm": "0.1.2",
     "fflate": "^0.8.4"
+  },
+  "devDependencies": {
+    "assemblyscript": "^0.28.21"
   }
 }

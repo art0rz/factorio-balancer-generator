@@ -3,7 +3,8 @@
  * belts are named by colour. Belts of the same colour are interchangeable, which gives the layout
  * many more ways to succeed.
  */
-import { meetsGuarantee, passesQuickCheck, type Guarantee } from './flow.ts';
+import { findFault, passesQuickCheck } from './checker.ts';
+import type { Guarantee } from './flow.ts';
 import { NONE, normalize, type Network, type Pair, type Splitter } from './network.ts';
 import type { Rng } from './random.ts';
 
@@ -113,7 +114,7 @@ export function networkFromPlan(plan: NetworkPlan, rng: Rng): Network {
     const outputs = Array.from({ length: plan.outputs }, () => finish(plan.outputColour));
     const network = normalize({ arcCount, splitters, inputs, outputs });
     // Some pairings cut off a part of the network, and a few rare ones do not keep the guarantee.
-    if (network?.splitters.length === splitterCount(plan) && meetsGuarantee(network, plan.guarantee)) return network;
+    if (network?.splitters.length === splitterCount(plan) && !findFault(network, plan.guarantee)) return network;
   }
   throw new Error(`The ${plan.inputs}→${plan.outputs} plan does not describe a working network`);
 }

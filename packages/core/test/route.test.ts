@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { CATALOG } from '../src/catalog.generated.ts';
 import { checkLayout } from '../src/layout/job.ts';
 import { ChannelRouter } from '../src/layout/channels.ts';
+import { Measurer } from '../src/layout/measurer.ts';
 import { assignRows, createPlacement, findEnds, mutate, neededWidth } from '../src/layout/placement.ts';
 import { routeNetwork } from '../src/layout/route.ts';
 import { buildNetwork, buildUniversalNetwork, connectInSeries, reverseNetwork, type Network } from '../src/network.ts';
@@ -45,7 +46,7 @@ test('every random change to a placement still gives a valid layout', () => {
   for (let i = 0; i < 3000; i++) {
     const changed = placement.clone();
     if (!mutate(changed, rng)) continue;
-    const size = router.measure(changed, Infinity);
+    const size = router.measure(changed);
     if (!size) continue;
     placement = changed;
     if (i % 10 !== 0) continue;
@@ -57,29 +58,36 @@ test('every random change to a placement still gives a valid layout', () => {
   expect(checked).toBeGreaterThan(50);
 }, 120_000);
 
-test('measuring only the changed rows gives the same result as measuring everything', () => {
-  const network = buildNetwork(16, 16, { construction: 'benes', width: 16 })!;
+/** Name, network, tunnel gap, extra width and seed. */
+const COMPARED: [string, Network, number, number, number][] = [
+  ['wide, without loops', buildNetwork(16, 16, { construction: 'benes', width: 16 })!, 4, 2, 1],
+  ['with loops, where some changes do not fit', buildUniversalNetwork(4, 3), 4, 0, 3],
+  ['with long tunnels', buildUniversalNetwork(4, 4), 10, 1, 1],
+  ['with unused sides of splitters', networkFromPlan(CATALOG.find((plan) => plan.inputs === 7 && plan.outputs === 5)!, createRng(1)), 8, 1, 1],
+];
+
+test.each(COMPARED)('the fast measurer agrees with the router: %s', (_, network, tunnelGap, extraWidth, seed) => {
   const ends = findEnds(network);
-  const rng = createRng(1);
+  const rng = createRng(seed);
   const rows = assignRows(network, ends, rng);
-  const width = neededWidth(network, ends, rows) + 2;
-  const router = new ChannelRouter(width, network.arcCount, 4);
-  const judge = new ChannelRouter(width, network.arcCount, 4);
+  const width = neededWidth(network, ends, rows) + extraWidth;
+  const router = new ChannelRouter(width, network.arcCount, tunnelGap);
   const current = createPlacement(network, ends, rows, width);
-  const candidate = current.clone();
-  router.measure(current, Infinity);
-  router.keep();
+  const measurer = new Measurer(current, tunnelGap);
+  const candidate = measurer.placement;
+  expect(measurer.measure(Infinity)).toEqual(router.measure(current));
   let kept = 0;
   for (let i = 0; i < 5000; i++) {
     candidate.copyChanges(current);
     if (!mutate(candidate, rng)) continue;
-    const size = router.measureChange(candidate, Infinity);
-    expect(size).toEqual(judge.measure(candidate, Infinity));
+    const size = router.measure(candidate);
+    if (size) expect(measurer.measure(size.length - 1)).toBeNull();
+    expect(measurer.measure(size?.length ?? Infinity)).toEqual(size);
     // Skipping some checks that the next change builds on the kept placement, not on the last one.
     if (!size || rng.int(2) === 0) continue;
-    router.keep();
+    measurer.keep();
     current.copyChanges(candidate);
     kept++;
   }
-  expect(kept).toBeGreaterThan(500);
+  expect(kept).toBeGreaterThan(200);
 });

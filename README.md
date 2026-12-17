@@ -82,4 +82,6 @@ pnpm test
 
 `packages/core/src/catalog.generated.ts` holds the splitter networks for every size up to 8→8. Rebuild it with `pnpm --filter @factorio-balancer/core catalog`, which takes about 10 minutes.
 
+The slowest loops are written in AssemblyScript, in `packages/core/assembly`. After changing them, run `pnpm --filter @factorio-balancer/core assembly` to compile them into `src/assembly.generated.ts`.
+
 See [docs/design.md](docs/design.md) for the research and design.

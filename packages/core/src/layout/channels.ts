@@ -39,15 +39,10 @@ interface Line {
   states: Uint16Array;
 }
 
-/** What the router knows when it is about to connect a row, and what that row then adds. */
-interface Checkpoint {
-  arcs: Int32Array;
-  states: Uint16Array;
-  unusedOutput: Uint8Array;
-  lines: number;
-  runLength: number;
-}
-
+/**
+ * Makes the final layout. assembly/measurer.ts has a faster copy of the part that only measures,
+ * for trying many placements. Keep the two equal; the tests compare them.
+ */
 export class ChannelRouter {
   private readonly width: number;
   private readonly undergroundBits: number;
@@ -59,12 +54,6 @@ export class ChannelRouter {
   private lines: Line[] | null = null;
   private lineCount = 0;
   private runLength = 0;
-  /** Per row, for the placement that was last kept, and for the one that was last measured. */
-  private kept: Checkpoint[] = [];
-  private measured: Checkpoint[] = [];
-  /** The rows that were connected again for the last measurement. The others are as in `kept`. */
-  private firstMeasured = 0;
-  private endMeasured = 0;
 
   constructor(width: number, arcCount: number, tunnelGap: number) {
     this.width = width;
@@ -75,30 +64,16 @@ export class ChannelRouter {
     this.runOf = new Array<Run | null>(arcCount).fill(null);
   }
 
-  /**
-   * The number of lines, and the total length of all horizontal runs. Null if the layout needs more
-   * than `maxLength` lines, or more width.
-   */
-  measure(placement: Placement, maxLength: number): { length: number; runLength: number } | null {
-    return this.connect(placement, maxLength, 1, Infinity) ? { length: this.lineCount, runLength: this.runLength } : null;
-  }
-
-  /** Remembers the last measured placement, so that `measureChange` can build on it. */
-  keep(): void {
-    for (let row = this.firstMeasured; row < this.endMeasured; row++) [this.kept[row], this.measured[row]] = [this.measured[row], this.kept[row]];
-  }
-
-  /** Like `measure`, for a placement that differs from the kept one only in the rows it has marked as changed. */
-  measureChange(placement: Placement, maxLength: number): { length: number; runLength: number } | null {
-    const { firstChanged, lastChanged } = placement;
-    return this.connect(placement, maxLength, Math.max(1, firstChanged), lastChanged) ? { length: this.lineCount, runLength: this.runLength } : null;
+  /** The number of lines, and the total length of all horizontal runs. Null if the layout needs more width. */
+  measure(placement: Placement): { length: number; runLength: number } | null {
+    return this.connect(placement) ? { length: this.lineCount, runLength: this.runLength } : null;
   }
 
   /** Null if the layout needs to be wider. */
   build(placement: Placement, tunnelGap: number): Layout | null {
     this.lines = [];
     try {
-      if (!this.connect(placement, Infinity, 1, Infinity)) return null;
+      if (!this.connect(placement)) return null;
       return {
         width: this.width,
         length: this.lineCount,
@@ -112,66 +87,17 @@ export class ChannelRouter {
     }
   }
 
-  /**
-   * Connects the rows from `first` on. The rows before it must be as in the kept placement, and so
-   * must the rows after `lastChanged`. Once those also start from the same situation, the rest of
-   * the result is known.
-   */
-  private connect(placement: Placement, maxLength: number, first: number, lastChanged: number): boolean {
-    const { width, arcs, states, unusedOutput, kept, measured } = this;
+  private connect(placement: Placement): boolean {
+    const { width, arcs, states, unusedOutput } = this;
     const { south, rowCount } = placement;
-    while (measured.length < rowCount) {
-      measured.push(this.createCheckpoint());
-      kept.push(this.createCheckpoint());
-    }
-    this.firstMeasured = this.endMeasured = first;
     this.lineCount = 0;
     this.runLength = 0;
-    if (first === 1) {
-      unusedOutput.fill(0);
-      for (let x = 0; x < width; x++) {
-        arcs[x] = south[x];
-        states[x] = south[x] === NONE ? 0 : SURFACE;
-      }
-    } else {
-      const start = kept[first];
-      arcs.set(start.arcs);
-      states.set(start.states);
-      unusedOutput.set(start.unusedOutput);
-      for (let row = 1; row < first; row++) this.addKeptRow(row);
+    unusedOutput.fill(0);
+    for (let x = 0; x < width; x++) {
+      arcs[x] = south[x];
+      states[x] = south[x] === NONE ? 0 : SURFACE;
     }
-    for (let row = first; row < rowCount; row++) {
-      // The runs of a row depend on the row before it too.
-      if (row > lastChanged + 1 && this.isSameAs(kept[row])) {
-        for (let rest = row; rest < rowCount; rest++) this.addKeptRow(rest);
-        return this.lineCount <= maxLength;
-      }
-      const checkpoint = measured[row];
-      checkpoint.arcs.set(arcs);
-      checkpoint.states.set(states);
-      checkpoint.unusedOutput.set(unusedOutput);
-      const { lineCount, runLength } = this;
-      if (!this.addRow(placement, row) || this.lineCount > maxLength) return false;
-      checkpoint.lines = this.lineCount - lineCount;
-      checkpoint.runLength = this.runLength - runLength;
-      this.endMeasured = row + 1;
-    }
-    return true;
-  }
-
-  private createCheckpoint(): Checkpoint {
-    const { width } = this;
-    return { arcs: new Int32Array(width), states: new Uint16Array(width), unusedOutput: new Uint8Array(width), lines: 0, runLength: 0 };
-  }
-
-  private addKeptRow(row: number): void {
-    this.lineCount += this.kept[row].lines;
-    this.runLength += this.kept[row].runLength;
-  }
-
-  private isSameAs(other: Checkpoint): boolean {
-    const { width, arcs, states, unusedOutput } = this;
-    for (let x = 0; x < width; x++) if (arcs[x] !== other.arcs[x] || states[x] !== other.states[x] || unusedOutput[x] !== other.unusedOutput[x]) return false;
+    for (let row = 1; row < rowCount; row++) if (!this.addRow(placement, row)) return false;
     return true;
   }
 

@@ -28,6 +28,12 @@ export function findEnds(network: Network): Ends {
   return { producer, consumer };
 }
 
+interface Tiles {
+  kind: Int32Array;
+  north: Int32Array;
+  south: Int32Array;
+}
+
 export class Placement {
   readonly network: Network;
   readonly ends: Ends;
@@ -45,16 +51,19 @@ export class Placement {
   firstChanged = Infinity;
   lastChanged = -1;
 
-  constructor(network: Network, ends: Ends, width: number, rowCount: number) {
+  /** Pass `tiles` to choose where most of the data is stored. */
+  constructor(network: Network, ends: Ends, width: number, rowCount: number, tiles?: Tiles) {
     const size = width * rowCount;
     this.network = network;
     this.ends = ends;
     this.width = width;
     this.rowCount = rowCount;
     this.rowOf = new Int32Array(network.splitters.length).fill(NONE);
-    this.kind = new Int32Array(size);
-    this.north = new Int32Array(size).fill(NONE);
-    this.south = new Int32Array(size).fill(NONE);
+    this.kind = tiles?.kind ?? new Int32Array(size);
+    this.north = tiles?.north ?? new Int32Array(size);
+    this.south = tiles?.south ?? new Int32Array(size);
+    this.north.fill(NONE);
+    this.south.fill(NONE);
     this.splitter = new Int32Array(size).fill(NONE);
   }
 
@@ -85,8 +94,8 @@ export class Placement {
     this.lastChanged = other.lastChanged = -1;
   }
 
-  clone(): Placement {
-    const copy = new Placement(this.network, this.ends, this.width, this.rowCount);
+  clone(tiles?: Tiles): Placement {
+    const copy = new Placement(this.network, this.ends, this.width, this.rowCount, tiles);
     copy.copyFrom(this);
     return copy;
   }

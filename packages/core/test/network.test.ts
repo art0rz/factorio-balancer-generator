@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { CATALOG } from '../src/catalog.generated.ts';
-import { findFault, hasFault, meetsGuarantee, passesQuickCheck, steadyState } from '../src/flow.ts';
-import { buildNetwork, buildUniversalNetwork, NONE, normalize, removeSplitter, reverseNetwork, type Network } from '../src/network.ts';
+import { findFault, hasFault, passesQuickCheck } from '../src/checker.ts';
+import { meetsGuarantee, steadyState } from '../src/flow.ts';
+import { buildNetwork, buildUniversalNetwork, NONE, normalize, removeArc, removeSplitter, reverseNetwork, type Network } from '../src/network.ts';
 import { splitterCount } from '../src/plan.ts';
 import { createRng } from '../src/random.ts';
 import { synthesizeNetwork } from '../src/synthesize.ts';
@@ -146,3 +147,31 @@ test('a fault describes a load that the network fails under, and others do not',
   expect(hasFault(benes(4), [throughput])).toBe(false);
   expect(findFault(benes(4), 'throughput-unlimited')).toBeNull();
 });
+
+test('the fast checker agrees with the simulation, for good and broken networks', () => {
+  const rng = createRng(7);
+  const verdicts = { true: 0, false: 0 };
+  for (let i = 0; i < 1500; i++) {
+    const inputs = 1 + rng.int(6);
+    const outputs = 1 + rng.int(6);
+    const guarantee = rng.int(2) === 0 ? 'balanced' : 'throughput-unlimited';
+    const construction = rng.int(2) === 0 ? 'butterfly' : 'benes';
+    let network: Network | null = buildNetwork(inputs, outputs, { construction, width: 8, order: rng.shuffle });
+    for (let broken = rng.int(3); network && broken > 0; broken--) network = removeArc(network, rng.int(network.arcCount)) ?? network;
+    if (!network) continue;
+    const works = meetsGuarantee(network, guarantee, i);
+    const fault = findFault(network, guarantee, i);
+    expect(fault === null).toBe(works);
+    verdicts[`${works}`]++;
+    if (!fault) continue;
+    expect(hasFault(network, [fault])).toBe(true);
+    // The simulation must agree on this very load.
+    const flow = steadyState(network, [...fault.supply], [...fault.demand])!;
+    const received = network.outputs.map((arc) => flow[arc]);
+    const total = (values: Iterable<number>) => [...values].reduce((sum, value) => sum + value, 0);
+    const possible = Math.min(total(fault.supply), total(fault.demand));
+    if (fault.broken === 'throughput') expect(total(received)).toBeLessThan(possible - 1e-7);
+    else expect(Math.max(...received.map((value) => Math.abs(value - possible / outputs)))).toBeGreaterThan(1e-7);
+  }
+  expect(Math.min(verdicts.true, verdicts.false)).toBeGreaterThan(100);
+}, 60_000);

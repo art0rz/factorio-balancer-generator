@@ -6,6 +6,7 @@ import type { Network } from '../network.ts';
 import { createRng, type Rng } from '../random.ts';
 import { ChannelRouter } from './channels.ts';
 import type { Layout } from './layout.ts';
+import { Measurer } from './measurer.ts';
 import { assignRows, createPlacement, findEnds, mutate, neededWidth, type Placement } from './placement.ts';
 
 export interface RouteOptions {
@@ -40,7 +41,7 @@ export function routeNetwork(network: Network, options: RouteOptions): Layout | 
   if (!rows) return null;
   width = Math.min(maxWidth, Math.ceil(width * (1 + EXTRA_WIDTHS[seed % EXTRA_WIDTHS.length])));
   const router = new ChannelRouter(width, network.arcCount, tunnelGap);
-  return router.build(improve(createPlacement(network, ends, rows, width), router, end, rng), tunnelGap);
+  return router.build(improve(createPlacement(network, ends, rows, width), tunnelGap, end, rng), tunnelGap);
 }
 
 /** Shorter runs do not save space by themselves, but lead to placements that do. */
@@ -50,13 +51,13 @@ const HOT = 1;
 const COLD = 0.07;
 
 /** Simulated annealing: accepts changes that make things worse, less and less often. */
-function improve(start: Placement, router: ChannelRouter, end: number, rng: Rng): Placement {
+function improve(start: Placement, tunnelGap: number, end: number, rng: Rng): Placement {
   const costOf = (size: { length: number; runLength: number } | null) => (size ? size.length + size.runLength * RUN_COST : Infinity);
+  const measurer = new Measurer(start, tunnelGap);
+  const candidate = measurer.placement;
   const current = start.clone();
-  const candidate = start.clone();
   const best = start.clone();
-  let cost = costOf(router.measure(start, Infinity));
-  router.keep();
+  let cost = costOf(measurer.measure(Infinity));
   let bestCost = cost;
   const begin = performance.now();
   let temperature = HOT;
@@ -70,9 +71,9 @@ function improve(start: Placement, router: ChannelRouter, end: number, rng: Rng)
     if (!mutate(candidate, rng)) continue;
     // Deciding first how much worse is acceptable means hopeless candidates need not be finished.
     const limit = cost - temperature * Math.log(1 - rng.next());
-    const next = costOf(router.measureChange(candidate, limit));
+    const next = costOf(measurer.measure(limit));
     if (next > limit) continue;
-    router.keep();
+    measurer.keep();
     current.copyChanges(candidate);
     cost = next;
     if (cost >= bestCost) continue;

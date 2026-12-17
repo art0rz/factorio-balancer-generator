@@ -18,8 +18,9 @@ const TOLERANCE = 1e-6;
 const MAX_ROUNDS = 20_000;
 
 /**
- * Simulates one network under different loads. Checks run this millions of times, so it reuses flat
- * arrays instead of creating anything per load.
+ * Simulates one network under different loads. Checks run this many times, so it reuses flat arrays
+ * instead of creating anything per load. assembly/checker.ts has a faster copy for the search. Keep
+ * the two equal; the tests compare them.
  *
  * Each arc has an offer (what its producer could send) and an acceptance (what its consumer could
  * take). Starting from empty belts, offers only rise and acceptances only fall, so this settles.
@@ -160,7 +161,7 @@ export function steadyState(network: Network, inputCapacity: readonly number[], 
 }
 
 /** Blocked, full or partly full belts, in a mix that tends to expose faults quickly. */
-function setRandom(capacities: Float64Array, rng: Rng): void {
+export function setRandom(capacities: Float64Array, rng: Rng): void {
   for (let i = 0; i < capacities.length; i++) {
     const kind = rng.next();
     capacities[i] = kind < 0.35 ? 0 : kind < 0.75 ? 1 : rng.next();
@@ -172,44 +173,21 @@ function setSwitches(capacities: Float64Array, bits: number): void {
   for (let i = 0; i < capacities.length; i++) capacities[i] = (bits >> i) & 1;
 }
 
-/** Belt capacities under which a network does not do what it should. */
-export interface Fault {
-  supply: Float64Array;
-  demand: Float64Array;
-  broken: 'balance' | 'throughput';
-}
-
-const faultOf = ({ supply, demand }: Simulation, broken: Fault['broken']): Fault => ({ supply: supply.slice(), demand: demand.slice(), broken });
-
-/** Whether a network fails under any of these loads, which made similar networks fail. */
-export function hasFault(network: Network, faults: readonly Fault[]): boolean {
-  const simulation = new Simulation(network);
-  return faults.some(({ supply, demand, broken }) => {
-    simulation.supply.set(supply);
-    simulation.demand.set(demand);
-    return !(broken === 'balance' ? simulation.isBalanced() : simulation.hasFullThroughput());
-  });
-}
-
-/** Cheap test for rejecting bad candidates: full load, then random loads. */
-export function passesQuickCheck(network: Network, guarantee: Guarantee, rng: Rng, samples: number): boolean {
-  return findFaultQuickly(new Simulation(network), guarantee, rng, samples) === null;
-}
-
-function findFaultQuickly(simulation: Simulation, guarantee: Guarantee, rng: Rng, samples: number): Fault | null {
+/** Tests the full load, then random ones. */
+function passesRandomLoads(simulation: Simulation, guarantee: Guarantee, rng: Rng, samples: number): boolean {
   const { supply, demand } = simulation;
   supply.fill(1);
   demand.fill(1);
-  if (!simulation.isBalanced()) return faultOf(simulation, 'balance');
+  if (!simulation.isBalanced()) return false;
   for (let i = 0; i < samples; i++) {
     setRandom(supply, rng);
     demand.fill(1);
-    if (!simulation.isBalanced()) return faultOf(simulation, 'balance');
+    if (!simulation.isBalanced()) return false;
     if (guarantee === 'balanced') continue;
     setRandom(demand, rng);
-    if (!simulation.hasFullThroughput()) return faultOf(simulation, 'throughput');
+    if (!simulation.hasFullThroughput()) return false;
   }
-  return null;
+  return true;
 }
 
 /** Most on/off belt combinations that `meetsGuarantee` will try one by one. */
@@ -228,36 +206,29 @@ export function canTestEveryCombination(inputs: number, outputs: number, guarant
  * 65,536, plus random partial loads. This is a numerical test, not a proof.
  */
 export function meetsGuarantee(network: Network, guarantee: Guarantee, seed = 1): boolean {
-  return findFault(network, guarantee, seed) === null;
-}
-
-/** Like `meetsGuarantee`, but returns the first load that goes wrong, or null if there is none. */
-export function findFault(network: Network, guarantee: Guarantee, seed = 1): Fault | null {
   const rng = createRng(seed);
   const inputs = network.inputs.length;
   const outputs = network.outputs.length;
   const simulation = new Simulation(network);
   const { supply, demand } = simulation;
-  const testRandomLoads = (samples: number) => findFaultQuickly(simulation, guarantee, rng, samples);
 
   const canTestEveryInput = canTestEveryCombination(inputs, outputs, 'balanced');
-  const fault = testRandomLoads(canTestEveryInput ? 200 : 2200);
-  if (fault) return fault;
+  if (!passesRandomLoads(simulation, guarantee, rng, canTestEveryInput ? 200 : 2200)) return false;
   if (canTestEveryInput) {
     demand.fill(1);
     for (let on = 1; on < 2 ** inputs; on++) {
       setSwitches(supply, on);
-      if (!simulation.isBalanced()) return faultOf(simulation, 'balance');
+      if (!simulation.isBalanced()) return false;
     }
   }
-  if (guarantee === 'balanced') return null;
-  if (!canTestEveryCombination(inputs, outputs, guarantee)) return testRandomLoads(2000);
+  if (guarantee === 'balanced') return true;
+  if (!canTestEveryCombination(inputs, outputs, guarantee)) return passesRandomLoads(simulation, guarantee, rng, 2000);
   for (let on = 1; on < 2 ** inputs; on++) {
     setSwitches(supply, on);
     for (let open = 1; open < 2 ** outputs; open++) {
       setSwitches(demand, open);
-      if (!simulation.hasFullThroughput()) return faultOf(simulation, 'throughput');
+      if (!simulation.hasFullThroughput()) return false;
     }
   }
-  return null;
+  return true;
 }

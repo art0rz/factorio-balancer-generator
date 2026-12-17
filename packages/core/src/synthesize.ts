@@ -1,4 +1,5 @@
-import { canTestEveryCombination, findFault, hasFault, meetsGuarantee, passesQuickCheck, type Fault, type Guarantee } from './flow.ts';
+import { findFault, hasFault, passesQuickCheck, type Fault } from './checker.ts';
+import { canTestEveryCombination, type Guarantee } from './flow.ts';
 import { buildNetwork, buildUniversalNetwork, connectInSeries, removeArc, removeSplitter, reverseNetwork, type Construction, type Network } from './network.ts';
 import { createRng, type Rng } from './random.ts';
 
@@ -26,7 +27,7 @@ export function synthesizeNetwork(inputs: number, outputs: number, guarantee: Gu
     const construction: Construction = guarantee === 'balanced' && attempt % 2 === 0 ? 'butterfly' : 'benes';
     const shape = shapes[Math.floor(attempt / 2) % shapes.length];
     const network = buildCandidate(inputs, outputs, shape, construction, rng);
-    if (!network || !passesQuickCheck(network, guarantee, rng, 30) || !meetsGuarantee(network, guarantee)) continue;
+    if (!network || !passesQuickCheck(network, guarantee, rng, 30) || findFault(network, guarantee)) continue;
     const small = shrink(network, guarantee, rng, end);
     if (!best || small.splitters.length < best.splitters.length) best = small;
   }
