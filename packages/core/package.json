@@ -1,0 +1,36 @@
+{
+  "name": "@factorio-balancer/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": [
+    "./dist/node-worker.js",
+    "./dist/web-worker.js"
+  ],
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "default": "./dist/node.js"
+    },
+    "./web-worker": {
+      "types": "./dist/web-worker.d.ts",
+      "default": "./dist/web-worker.js"
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc -p .",
+    "catalog": "node scripts/build-catalog.ts"
+  },
+  "dependencies": {
+    "cadical-wasm": "0.1.2",
+    "fflate": "^0.8.4"
+  }
+}

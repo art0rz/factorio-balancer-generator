@@ -1,0 +1,20 @@
+{
+  "name": "@factorio-balancer/cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "bin": {
+    "factorio-balancer": "./dist/main.js"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@factorio-balancer/core": "workspace:*",
+    "commander": "^15.1.0"
+  }
+}

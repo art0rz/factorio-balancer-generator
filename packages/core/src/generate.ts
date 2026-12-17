@@ -1,0 +1,175 @@
+import { CATALOG } from './catalog.generated.ts';
+import type { Guarantee } from './flow.ts';
+import type { RouteJob } from './layout/job.ts';
+import type { Layout } from './layout/layout.ts';
+import { splitterCount } from './plan.ts';
+import type { LayoutRunner } from './runner.ts';
+import { searchLayout } from './search.ts';
+import { TIERS, type Tier } from './tiers.ts';
+
+export interface GenerateOptions {
+  inputs: number;
+  outputs: number;
+  runner: LayoutRunner;
+  /** Default: `balanced`. */
+  guarantee?: Guarantee;
+  /** Default: `yellow`. Higher tiers have longer underground belts. */
+  tier?: Tier;
+  /** Widest layout to accept. Default: no limit. A limit can make a size impossible. */
+  width?: number;
+  /** Longest layout to accept. Default: no limit. A limit can make a size impossible. */
+  maxLength?: number;
+  /** Default: 60,000. Very large sizes can take longer, because a first layout always gets finished. */
+  timeLimitMs?: number;
+  /** `smallest` (default) uses all the time to save space. `quick` returns after a few seconds. */
+  goal?: 'quick' | 'smallest';
+  seed?: number;
+  signal?: AbortSignal;
+  onProgress?: (progress: GenerateProgress) => void;
+}
+
+export interface GenerateProgress {
+  /** The smallest layout so far. */
+  best: { width: number; length: number; splitters: number } | null;
+  /** If the solver is running: the width it works on, and the shortest length it has not ruled out. */
+  solver: { width: number; minimumLength: number } | null;
+}
+
+export interface Balancer {
+  inputs: number;
+  outputs: number;
+  guarantee: Guarantee;
+  tier: Tier;
+  splitters: number;
+  layout: Layout;
+  /** No shorter layout of this splitter network exists at this width. Another network or width could be smaller. */
+  provenShortest: boolean;
+}
+
+/** No balancer fits in the given width and length. */
+export class NoBalancerError extends Error {
+  override name = 'NoBalancerError';
+}
+
+/** Larger networks were never solved within 20 minutes, so leave those to the router. */
+const MAX_SOLVER_SPLITTERS = 17;
+/** Longest layout to ask the solver for; problems grow with the length. */
+const MAX_SOLVER_LENGTH = 60;
+const QUICK_MS = 5_000;
+
+/**
+ * Makes a balancer of any size. A router quickly finds a first layout, which is not the smallest.
+ * The remaining time goes to the router, for smaller ones, and for small networks to a solver.
+ */
+export async function generateBalancer(options: GenerateOptions): Promise<Balancer> {
+  const { inputs, outputs, runner, guarantee = 'balanced', tier = 'yellow', goal = 'smallest', seed = 1, width, maxLength = Infinity, timeLimitMs = 60_000, signal, onProgress } = options;
+  for (const [name, value] of Object.entries({ inputs, outputs, width, maxLength })) if (value !== undefined && value !== Infinity && (!Number.isInteger(value) || value < 1)) throw new RangeError(`${name} must be a whole number of at least 1`);
+  if (inputs === 1 && outputs === 1) throw new RangeError('A single belt needs no balancer');
+  const minimumWidth = Math.max(inputs, outputs);
+  if (width !== undefined && width < minimumWidth) throw new RangeError(`width must be at least ${minimumWidth}`);
+
+  const end = performance.now() + timeLimitMs;
+  const { tunnelGap } = TIERS[tier];
+  const plan = CATALOG.find((known) => known.inputs === inputs && known.outputs === outputs && known.guarantee === guarantee) ?? null;
+  const solverPlan = goal === 'smallest' && plan && splitterCount(plan) <= MAX_SOLVER_SPLITTERS ? plan : null;
+
+  let best: { layout: Layout; splitters: number } | null = null;
+  let solver: GenerateProgress['solver'] = null;
+  const report = () => onProgress?.({ best: best && { width: best.layout.width, length: best.layout.length, splitters: best.splitters }, solver });
+  const consider = (layout: Layout, splitters: number) => {
+    if (layout.length > maxLength || (best && areaOf(layout) >= areaOf(best.layout))) return;
+    best = { layout, splitters };
+    report();
+  };
+  const router = new Router({ kind: 'route', inputs, outputs, guarantee, plan, tunnelGap, maxWidth: width }, runner, seed, consider);
+
+  report();
+  const firstRound = Math.min(QUICK_MS, plan ? splitterCount(plan) * 100 : Infinity, solverPlan ? timeLimitMs / 4 : timeLimitMs);
+  await router.round(firstRound, runner.concurrency, signal);
+
+  let provenShortest = false;
+  if (solverPlan) {
+    const solverWidth = width ?? minimumWidth + (minimumWidth % 2);
+    const routerShare = Math.floor(runner.concurrency / 2);
+    const solverDone = new AbortController();
+    const search = async () => {
+      const longest = Math.min(maxLength, MAX_SOLVER_LENGTH, best ? Math.ceil(areaOf(best.layout) / solverWidth) - 1 : Infinity);
+      const result = await searchLayout(solverPlan, {
+        width: solverWidth,
+        tunnelGap,
+        maxLength: longest,
+        timeLimitMs: end - performance.now(),
+        seed,
+        runner: { ...runner, concurrency: runner.concurrency - routerShare },
+        signal,
+        onProgress({ layout, minimumLength }) {
+          solver = { width: solverWidth, minimumLength };
+          if (layout) consider(layout, splitterCount(solverPlan));
+          report();
+        },
+      });
+      if (result.layout) consider(result.layout, splitterCount(solverPlan));
+      provenShortest = result.exhausted && result.layout !== null && result.layout === best?.layout;
+      if (result.exhausted) solverDone.abort();
+    };
+    const keepRouting = routerShare === 0 ? null : router.rounds(firstRound * 2, end, routerShare, signal ? AbortSignal.any([signal, solverDone.signal]) : solverDone.signal);
+    try {
+      await Promise.all([search(), keepRouting?.catch((error: unknown) => {
+        if (!solverDone.signal.aborted) throw error;
+      })]);
+    } finally {
+      solverDone.abort();
+    }
+  } else if (goal === 'smallest') await router.rounds(firstRound * 2, end, runner.concurrency, signal);
+
+  // Assigned inside callbacks, which the type checker does not follow.
+  const result = best as { layout: Layout; splitters: number } | null;
+  if (!result) {
+    const limits = [width && `${width} wide`, maxLength < Infinity && `${maxLength} long`].filter(Boolean).join(' and ');
+    throw new NoBalancerError(`No ${inputs}→${outputs} layout found that is at most ${limits}`);
+  }
+  return { inputs, outputs, guarantee, tier, ...result, provenShortest };
+}
+
+const areaOf = ({ width, length }: Layout) => width * length;
+
+/** Runs router jobs in rounds. Every job uses another seed, and longer jobs find smaller layouts. */
+class Router {
+  private readonly job: Omit<RouteJob, 'seed' | 'timeLimitMs'>;
+  private readonly runner: LayoutRunner;
+  private readonly onLayout: (layout: Layout, splitters: number) => void;
+  private seed: number;
+
+  constructor(job: Router['job'], runner: LayoutRunner, seed: number, onLayout: Router['onLayout']) {
+    this.job = job;
+    this.runner = runner;
+    this.seed = seed * 1000;
+    this.onLayout = onLayout;
+  }
+
+  /** Returns false if the network did not fit in the width. */
+  async round(timeLimitMs: number, jobs: number, signal = new AbortController().signal): Promise<boolean> {
+    const results = await Promise.all(
+      Array.from({ length: jobs }, async () => {
+        const run = () => this.runner.run({ ...this.job, seed: this.seed++, timeLimitMs }, signal);
+        let result = await run();
+        // The network of a large size can, very rarely, pass its own test but not the one on the layout.
+        for (let retry = 0; result.status === 'rejected' && retry < 3; retry++) result = await run();
+        if (result.status === 'rejected') throw new Error(`The router keeps making invalid layouts. The last one: ${result.reason}`);
+        if (result.status === 'found') this.onLayout(result.layout, result.splitters);
+        return result.status === 'found';
+      }),
+    );
+    return results.includes(true);
+  }
+
+  /** Keeps starting rounds, each twice as long as the last, until the time is up. */
+  async rounds(firstMs: number, end: number, jobs: number, signal?: AbortSignal): Promise<void> {
+    for (let timeLimitMs = firstMs; ; timeLimitMs *= 2) {
+      const left = end - performance.now();
+      if (left < firstMs / 2) return;
+      // A round too short to follow the next one is better spent on making this one longer.
+      if (!(await this.round(left < timeLimitMs * 1.5 ? left : timeLimitMs, jobs, signal))) return;
+    }
+  }
+}

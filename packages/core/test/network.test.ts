@@ -1,0 +1,138 @@
+import { describe, expect, test } from 'vitest';
+import { CATALOG } from '../src/catalog.generated.ts';
+import { meetsGuarantee, passesQuickCheck, steadyState } from '../src/flow.ts';
+import { buildNetwork, buildUniversalNetwork, NONE, normalize, removeSplitter, reverseNetwork, type Network } from '../src/network.ts';
+import { splitterCount } from '../src/plan.ts';
+import { createRng } from '../src/random.ts';
+import { synthesizeNetwork } from '../src/synthesize.ts';
+
+const splitter: Network = { arcCount: 4, splitters: [{ in: [0, 1], out: [2, 3] }], inputs: [0, 1], outputs: [2, 3] };
+const benes = (size: number) => buildNetwork(size, size, { construction: 'benes', width: size })!;
+const butterfly = (size: number) => buildNetwork(size, size, { construction: 'butterfly', width: size })!;
+
+describe('steadyState', () => {
+  test('a splitter shares evenly, and sends the rest the other way when one side is full', () => {
+    expect([...steadyState(splitter, [1, 0.5], [1, 1])!]).toEqual([1, 0.5, 0.75, 0.75]);
+    expect([...steadyState(splitter, [0.75, 0.5], [1, 0.25])!]).toEqual([0.75, 0.5, 1, 0.25]);
+  });
+
+  test('a splitter takes evenly from its inputs when its outputs are limited', () => {
+    expect([...steadyState(splitter, [1, 1], [1, 0])!]).toEqual([0.5, 0.5, 1, 0]);
+    expect([...steadyState(splitter, [1, 0.25], [1, 0])!]).toEqual([0.75, 0.25, 1, 0]);
+  });
+
+  test('conserves flow and respects every capacity on random loads', () => {
+    const rng = createRng(1);
+    const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+    for (const [inputs, outputs] of [[4, 4], [3, 5], [5, 3], [7, 8]]) {
+      const network = buildNetwork(inputs, outputs, { construction: 'benes', width: 8, order: rng.shuffle })!;
+      for (let i = 0; i < 50; i++) {
+        const supply = network.inputs.map(() => rng.next());
+        const demand = network.outputs.map(() => rng.next());
+        const flow = steadyState(network, supply, demand)!;
+        const at = (arc: number) => (arc === NONE ? 0 : flow[arc]);
+        for (const s of network.splitters) {
+          expect(near(at(s.in[0]) + at(s.in[1]), at(s.out[0]) + at(s.out[1]))).toBe(true);
+          for (const arc of [...s.in, ...s.out]) expect(at(arc)).toBeLessThanOrEqual(1 + 1e-9);
+        }
+        const sum = (arcs: number[]) => arcs.reduce((total, arc) => total + flow[arc], 0);
+        expect(near(sum(network.inputs), sum(network.outputs))).toBe(true);
+        network.inputs.forEach((arc, j) => expect(flow[arc]).toBeLessThanOrEqual(supply[j] + 1e-9));
+        network.outputs.forEach((arc, j) => expect(flow[arc]).toBeLessThanOrEqual(demand[j] + 1e-9));
+      }
+    }
+  });
+});
+
+describe('meetsGuarantee', () => {
+  test('tells butterfly and Beneš networks apart', () => {
+    expect(meetsGuarantee(butterfly(4), 'balanced')).toBe(true);
+    expect(meetsGuarantee(butterfly(4), 'throughput-unlimited')).toBe(false);
+    expect(meetsGuarantee(benes(4), 'throughput-unlimited')).toBe(true);
+  });
+
+  test('rejects a 4→3 network that simply leaves an output unused', () => {
+    expect(meetsGuarantee(buildNetwork(4, 3, { construction: 'benes', width: 4 })!, 'balanced')).toBe(false);
+  });
+
+  test('rejects every network with one splitter missing from a minimal one', () => {
+    const network = butterfly(4);
+    for (const i of network.splitters.keys()) {
+      const broken = removeSplitter(network, i, false);
+      expect(broken === null || !meetsGuarantee(broken, 'balanced')).toBe(true);
+    }
+  });
+});
+
+describe('networks', () => {
+  test('have the splitter counts given in the paper', () => {
+    expect(butterfly(8).splitters).toHaveLength(12);
+    expect(benes(8).splitters).toHaveLength(20);
+  });
+
+  test('normalize drops splitters that make no decision', () => {
+    const chain: Network = { arcCount: 5, splitters: [{ in: [0, NONE], out: [2, NONE] }, { in: [2, 1], out: [3, 4] }], inputs: [0, 1], outputs: [3, 4] };
+    expect(normalize(chain)!.splitters).toHaveLength(1);
+  });
+
+  test('normalize refuses a network with a stranded output', () => {
+    expect(normalize({ arcCount: 4, splitters: [{ in: [0, 1], out: [2, NONE] }], inputs: [0, 1], outputs: [2, 3] })).toBeNull();
+  });
+
+  test('reversing twice changes nothing', () => {
+    expect(reverseNetwork(reverseNetwork(benes(4)))).toEqual(benes(4));
+  });
+});
+
+describe('buildUniversalNetwork', () => {
+  test.each([[1, 3], [4, 3], [2, 4], [4, 4]])('works for %i→%i', (inputs, outputs) => {
+    expect(meetsGuarantee(buildUniversalNetwork(inputs, outputs), 'throughput-unlimited')).toBe(true);
+  });
+
+  test('works for a size that simple loops cannot do', () => {
+    expect(passesQuickCheck(buildUniversalNetwork(8, 7), 'throughput-unlimited', createRng(1), 100)).toBe(true);
+  });
+});
+
+describe('synthesizeNetwork', () => {
+  test('does not shrink networks that are too large to test completely', () => {
+    // Shrunk versions of these passed thousands of random loads and still had faults.
+    const network = synthesizeNetwork(2, 16, 'throughput-unlimited', { attempts: 1 });
+    expect(network.splitters.length).toBeGreaterThan(35);
+    expect(passesQuickCheck(network, 'throughput-unlimited', createRng(3), 3000)).toBe(true);
+  }, 60_000);
+
+  test('gives a working network even without time to shrink it', () => {
+    for (const [inputs, outputs] of [[16, 9], [9, 16]]) {
+      const network = synthesizeNetwork(inputs, outputs, 'throughput-unlimited', { timeLimitMs: 0 });
+      expect(passesQuickCheck(network, 'throughput-unlimited', createRng(2), 100)).toBe(true);
+    }
+  }, 60_000);
+
+
+  test.each([[1, 3, 3], [1, 4, 3], [4, 4, 4], [4, 3, 8]])('finds a small %i→%i balancer', (inputs, outputs, splitters) => {
+    const network = synthesizeNetwork(inputs, outputs, 'balanced', { attempts: 24 });
+    expect(meetsGuarantee(network, 'balanced')).toBe(true);
+    expect(network.splitters.length).toBeLessThanOrEqual(splitters);
+  });
+});
+
+describe('catalog', () => {
+  test('covers every size up to 8→8 for both guarantees', () => {
+    expect(new Set(CATALOG.map((plan) => `${plan.guarantee} ${plan.inputs} ${plan.outputs}`)).size).toBe(126);
+  });
+
+  test('has matching colour totals: every belt has one start and one end', () => {
+    for (const plan of CATALOG) {
+      const balance = new Array<number>(plan.colours).fill(0);
+      balance[plan.inputColour] += plan.inputs;
+      balance[plan.outputColour] -= plan.outputs;
+      for (const kind of plan.kinds) {
+        for (const colour of kind.out) if (colour !== NONE) balance[colour] += kind.count;
+        for (const colour of kind.in) if (colour !== NONE) balance[colour] -= kind.count;
+      }
+      expect(balance.every((n) => n === 0)).toBe(true);
+      expect(splitterCount(plan)).toBeGreaterThan(0);
+    }
+  });
+});

@@ -1,0 +1,146 @@
+import { describe, expect, test } from 'vitest';
+import { CATALOG } from '../src/catalog.generated.ts';
+import { decodeBlueprint, encodeBlueprint, toBlueprint } from '../src/blueprint.ts';
+import { meetsGuarantee } from '../src/flow.ts';
+import { generateBalancer, NoBalancerError } from '../src/generate.ts';
+import { checkLayout, runLayoutJob } from '../src/layout/job.ts';
+import { DIRECTIONS, type Entity, type Layout } from '../src/layout/layout.ts';
+import { traceLayout } from '../src/layout/trace.ts';
+import { createNodeRunner } from '../src/node.ts';
+import { createInlineRunner } from '../src/runner.ts';
+
+const planFor = (inputs: number, outputs: number) => CATALOG.find((plan) => plan.inputs === inputs && plan.outputs === outputs && plan.guarantee === 'balanced')!;
+const entity = (kind: Entity['kind'], x: number, y: number, direction: Entity['direction']): Entity => ({ kind, x, y, direction });
+const layoutOf = (width: number, length: number, columns: number[], entities: Entity[]): Layout => ({ width, length, tunnelGap: 4, inputColumns: columns, outputColumns: columns, entities });
+
+describe('traceLayout', () => {
+  test('reads a splitter', () => {
+    // Facing south, the left tile is the eastern one.
+    const { network } = traceLayout(layoutOf(2, 1, [0, 1], [entity('splitter', 1, 0, 2)]));
+    expect(network.splitters).toHaveLength(1);
+    expect(meetsGuarantee(network, 'balanced')).toBe(true);
+  });
+
+  test.each<[string, Layout]>([
+    ['side-loading', layoutOf(2, 2, [0, 1], [entity('belt', 0, 0, 2), entity('belt', 0, 1, 2), entity('belt', 1, 0, 2), entity('belt', 1, 1, 3)])],
+    ['overlap', layoutOf(1, 1, [0], [entity('belt', 0, 0, 2), entity('belt', 0, 0, 2)])],
+    ['a spill', layoutOf(2, 1, [0], [entity('belt', 0, 0, 1)])],
+    ['a tunnel that is too long', layoutOf(1, 7, [0], [entity('tunnel-entrance', 0, 0, 2), entity('tunnel-exit', 0, 6, 2)])],
+    ['a tunnel blocked by another on its line', layoutOf(1, 4, [0], [entity('tunnel-entrance', 0, 0, 2), entity('tunnel-exit', 0, 1, 0), entity('tunnel-exit', 0, 3, 2)])],
+  ])('rejects %s', (_, layout) => {
+    expect(() => traceLayout(layout)).toThrow();
+  });
+});
+
+describe('runLayoutJob', () => {
+  const run = (inputs: number, outputs: number, length: number, tunnelGap = 4) => runLayoutJob({ kind: 'solve', plan: planFor(inputs, outputs), size: { width: Math.max(inputs, outputs), length, tunnelGap }, seed: 1, timeLimitMs: 60_000 });
+
+  test('finds the known shortest 4→4 and rules out shorter ones', async () => {
+    for (let length = 1; length < 7; length++) expect((await run(4, 4, length)).status).toBe('impossible');
+    expect((await run(4, 4, 7)).status).toBe('found');
+  });
+
+  test('every corrupted copy of a layout is rejected', async () => {
+    const result = await run(4, 4, 7);
+    if (result.status !== 'found') throw new Error('no layout');
+    const { layout } = result;
+    const isValid = (entities: Entity[]) => {
+      try {
+        return checkLayout({ ...layout, entities }, { ...planFor(4, 4), splitters: 4 }).entities.length === layout.entities.length;
+      } catch {
+        return false;
+      }
+    };
+    expect(isValid(layout.entities)).toBe(true);
+    layout.entities.forEach((original, i) => {
+      expect(isValid(layout.entities.toSpliced(i, 1))).toBe(false);
+      for (const direction of DIRECTIONS) if (direction !== original.direction) expect(isValid(layout.entities.with(i, { ...original, direction }))).toBe(false);
+    });
+  });
+});
+
+describe('generateBalancer', () => {
+  test.each([[1, 2], [2, 1], [1, 3], [3, 1], [2, 3], [3, 2], [2, 4], [4, 2], [4, 4]])('%i→%i', async (inputs, outputs) => {
+    const runner = createNodeRunner();
+    try {
+      const balancer = await generateBalancer({ inputs, outputs, runner });
+      expect(balancer.layout.entities.length).toBeGreaterThan(0);
+      const { network } = traceLayout(balancer.layout);
+      expect([network.inputs.length, network.outputs.length]).toEqual([inputs, outputs]);
+      expect(meetsGuarantee(network, 'balanced')).toBe(true);
+    } finally {
+      runner.dispose();
+    }
+  }, 150_000);
+
+  test('proves the shortest layout for a width', async () => {
+    const runner = createNodeRunner();
+    try {
+      const balancer = await generateBalancer({ inputs: 4, outputs: 4, width: 4, runner });
+      expect(balancer).toMatchObject({ provenShortest: true, layout: { width: 4, length: 7 } });
+    } finally {
+      runner.dispose();
+    }
+  }, 60_000);
+
+  test('works without workers', async () => {
+    const balancer = await generateBalancer({ inputs: 2, outputs: 2, runner: createInlineRunner() });
+    expect(balancer.layout.length).toBe(1);
+  });
+
+  test.each([[9, 9, 'balanced'], [13, 6, 'balanced'], [1, 20, 'balanced'], [8, 8, 'throughput-unlimited'], [10, 7, 'throughput-unlimited']] as const)('makes larger sizes without the solver: %i→%i %s', async (inputs, outputs, guarantee) => {
+    const runner = createNodeRunner();
+    try {
+      const balancer = await generateBalancer({ inputs, outputs, guarantee, goal: 'quick', timeLimitMs: 2_000, runner });
+      const { network } = traceLayout(balancer.layout);
+      expect([network.inputs.length, network.outputs.length, network.splitters.length]).toEqual([inputs, outputs, balancer.splitters]);
+      expect(meetsGuarantee(network, guarantee, 2)).toBe(true);
+    } finally {
+      runner.dispose();
+    }
+  }, 120_000);
+
+  test('reports when nothing fits', async () => {
+    await expect(generateBalancer({ inputs: 4, outputs: 4, maxLength: 3, runner: createInlineRunner() })).rejects.toThrow(NoBalancerError);
+  }, 60_000);
+
+  test('stops when aborted', async () => {
+    const runner = createNodeRunner(2);
+    const reason = new Error('enough');
+    const started = performance.now();
+    try {
+      await expect(generateBalancer({ inputs: 8, outputs: 8, guarantee: 'throughput-unlimited', runner, signal: AbortSignal.any([AbortSignal.timeout(300)]), onProgress: () => {} })).rejects.toThrow();
+      expect(performance.now() - started).toBeLessThan(5_000);
+      await expect(generateBalancer({ inputs: 2, outputs: 2, runner, signal: AbortSignal.abort(reason) })).rejects.toBe(reason);
+    } finally {
+      runner.dispose();
+    }
+  });
+
+  test('refuses impossible requests', async () => {
+    const runner = createInlineRunner();
+    await expect(generateBalancer({ inputs: 1, outputs: 1, runner })).rejects.toThrow(RangeError);
+    await expect(generateBalancer({ inputs: 4, outputs: 4, width: 3, runner })).rejects.toThrow(RangeError);
+    await expect(generateBalancer({ inputs: 0, outputs: 2, runner })).rejects.toThrow(RangeError);
+  });
+});
+
+describe('blueprints', () => {
+  const layout = layoutOf(2, 3, [0, 1], [entity('splitter', 1, 0, 2), entity('tunnel-entrance', 0, 1, 2), entity('belt', 1, 1, 2), entity('tunnel-exit', 0, 2, 2), entity('belt', 1, 2, 2)]);
+
+  test('survive a round trip', () => {
+    const blueprint = toBlueprint(layout, 'red', 'Test 2→2');
+    expect(decodeBlueprint(encodeBlueprint({ ...blueprint, label: 'Test' }))).toEqual({ ...blueprint, label: 'Test' });
+  });
+
+  test('keep labels that are not plain ASCII', () => {
+    expect(decodeBlueprint(encodeBlueprint(toBlueprint(layout, 'yellow', '2→2'))).label).toBe('2→2');
+  });
+
+  test('use Factorio 2 names, directions and positions', () => {
+    const { entities } = toBlueprint(layout, 'red', '');
+    expect(entities[0]).toEqual({ entity_number: 1, name: 'fast-splitter', direction: 8, position: { x: 1, y: 0.5 } });
+    expect(entities[1]).toEqual({ entity_number: 2, name: 'fast-underground-belt', direction: 8, position: { x: 0.5, y: 1.5 }, type: 'input' });
+    expect(entities[3].type).toBe('output');
+  });
+});

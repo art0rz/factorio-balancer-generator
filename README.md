@@ -1,0 +1,71 @@
+# Factorio balancer generator
+
+Generates belt balancers for Factorio 2.x as blueprint strings, for any number of inputs and outputs. It is a TypeScript library and a command-line tool. The library also runs in browsers.
+
+## Command line
+
+Needs Node 22.18 or later and pnpm.
+
+```bash
+pnpm install && pnpm build
+```
+
+```bash
+node packages/cli/dist/main.js 4 4
+```
+
+The blueprint string goes to standard output, progress and a preview to standard error. A first layout is ready within seconds for most sizes; the rest of the time goes into making it smaller. Useful options:
+
+| Option | Meaning |
+| --- | --- |
+| `-u`, `--throughput-unlimited` | Keep full throughput even when some belts are blocked. Makes larger balancers |
+| `-t`, `--tier` | `yellow`, `red`, `blue` or `green` (Space Age) |
+| `--quick` | Return after a few seconds, with a larger layout |
+| `-l`, `--time-limit` | Seconds to look for a smaller layout, 60 by default. Very large sizes can take longer |
+| `-w`, `--width`, `--max-length` | Largest layout to accept. These can make a size impossible |
+| `-f`, `--format` | `blueprint`, `text` or `json` |
+
+## Library
+
+```ts
+import { encodeBlueprint, generateBalancer, toBlueprint } from '@factorio-balancer/core';
+import { createNodeRunner } from '@factorio-balancer/core/node';
+
+const runner = createNodeRunner();
+try {
+  const balancer = await generateBalancer({ inputs: 4, outputs: 3, runner });
+  console.log(encodeBlueprint(toBlueprint(balancer.layout, balancer.tier, '4 to 3')));
+} finally {
+  runner.dispose();
+}
+```
+
+In a browser, solve in web workers so the page stays responsive:
+
+```ts
+import { browserWorker, createWorkerRunner } from '@factorio-balancer/core';
+
+// worker.js contains only: import '@factorio-balancer/core/web-worker';
+const runner = createWorkerRunner(
+  () => browserWorker(new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })),
+  navigator.hardwareConcurrency,
+);
+```
+
+With Vite, add `cadical-wasm` to `optimizeDeps.exclude` so its `.wasm` file is found.
+
+## What the balancers guarantee
+
+With every output open, all outputs get the same flow, and no input is held back until the outputs are full. They do not promise to draw evenly from the inputs, or to balance the two lanes of a belt.
+
+Every layout is checked before it is returned: the splitter network is rebuilt from the placed entities and its flow is simulated. Blueprints have not been confirmed in the game yet.
+
+## Development
+
+```bash
+pnpm test
+```
+
+`packages/core/src/catalog.generated.ts` holds the splitter networks for every size up to 8→8. Rebuild it with `pnpm --filter @factorio-balancer/core catalog`, which takes about 10 minutes.
+
+See [docs/design.md](docs/design.md) for the research and design.

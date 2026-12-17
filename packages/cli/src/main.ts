@@ -1,0 +1,98 @@
+#!/usr/bin/env node
+import { availableParallelism } from 'node:os';
+import { encodeBlueprint, generateBalancer, NoBalancerError, renderLayout, TIERS, toBlueprint, type Balancer, type GenerateProgress, type Tier } from '@factorio-balancer/core';
+import { createNodeRunner } from '@factorio-balancer/core/node';
+import { Command, InvalidArgumentError, Option } from 'commander';
+
+interface CliOptions {
+  throughputUnlimited?: true;
+  tier: Tier;
+  width?: number;
+  maxLength?: number;
+  timeLimit: number;
+  quick?: true;
+  jobs: number;
+  seed: number;
+  format: 'blueprint' | 'text' | 'json';
+  quiet?: true;
+}
+
+const wholeNumber = (text: string) => {
+  const value = Number(text);
+  if (!Number.isInteger(value) || value < 1) throw new InvalidArgumentError('It must be a whole number of at least 1.');
+  return value;
+};
+const positive = (text: string) => {
+  const value = Number(text);
+  if (!(value > 0) || !Number.isFinite(value)) throw new InvalidArgumentError('It must be a number above 0.');
+  return value;
+};
+
+new Command('factorio-balancer')
+  .description('Generates Factorio belt balancers. The result goes to standard output, progress to standard error.')
+  .argument('<inputs>', 'number of input belts', wholeNumber)
+  .argument('<outputs>', 'number of output belts', wholeNumber)
+  .option('-u, --throughput-unlimited', 'keep full throughput even when some belts are blocked (makes larger balancers)')
+  .addOption(new Option('-t, --tier <tier>', 'belt tier').choices(Object.keys(TIERS)).default('yellow'))
+  .option('-w, --width <tiles>', 'widest layout to accept; a tight limit can make a size impossible', wholeNumber)
+  .option('--max-length <tiles>', 'longest layout to accept', wholeNumber)
+  .option('-l, --time-limit <seconds>', 'how long to look for a smaller layout', positive, 60)
+  .option('--quick', 'return a larger layout after a few seconds')
+  .option('-j, --jobs <count>', 'layouts to try in parallel', wholeNumber, Math.max(1, availableParallelism() - 1))
+  .option('--seed <number>', 'random seed', wholeNumber, 1)
+  .addOption(new Option('-f, --format <format>', 'output format').choices(['blueprint', 'text', 'json']).default('blueprint'))
+  .option('-q, --quiet', 'no progress or preview')
+  .action(run)
+  .parseAsync()
+  .catch((error: unknown) => {
+    if (!(error instanceof NoBalancerError || error instanceof RangeError)) throw error;
+    console.error(`error: ${error.message}`);
+    process.exitCode = 1;
+  });
+
+async function run(inputs: number, outputs: number, options: CliOptions): Promise<void> {
+  const runner = createNodeRunner(options.jobs);
+  try {
+    const balancer = await generateBalancer({
+      inputs,
+      outputs,
+      runner,
+      guarantee: options.throughputUnlimited ? 'throughput-unlimited' : 'balanced',
+      tier: options.tier,
+      ...(options.width && { width: options.width }),
+      ...(options.maxLength && { maxLength: options.maxLength }),
+      timeLimitMs: options.timeLimit * 1000,
+      goal: options.quick ? 'quick' : 'smallest',
+      seed: options.seed,
+      ...(!options.quiet && { onProgress: createProgressPrinter() }),
+    });
+    if (!options.quiet) console.error(summarize(balancer, options.format !== 'text'));
+    console.log(format(balancer, options.format));
+  } finally {
+    runner.dispose();
+  }
+}
+
+function createProgressPrinter(): (progress: GenerateProgress) => void {
+  let last = '';
+  return ({ best, solver }) => {
+    const found = best ? `Smallest so far: ${best.width}×${best.length}` : 'Making a first layout';
+    const line = solver && solver.minimumLength > 1 ? `${found} (at width ${solver.width}, the length must be at least ${solver.minimumLength})` : found;
+    if (line !== last) console.error(line);
+    last = line;
+  };
+}
+
+const nameOf = (balancer: Balancer) => `${balancer.inputs}→${balancer.outputs} balancer${balancer.guarantee === 'balanced' ? '' : ` (${balancer.guarantee})`}`;
+
+function summarize(balancer: Balancer, preview: boolean): string {
+  const { width, length } = balancer.layout;
+  const size = `${width}×${length} tiles, ${balancer.splitters} splitters, ${balancer.provenShortest ? 'shortest possible for this splitter network and width' : 'a smaller one may exist'}`;
+  return `${nameOf(balancer)}: ${size}${preview ? `\n\n${renderLayout(balancer.layout)}\n` : ''}`;
+}
+
+function format(balancer: Balancer, kind: CliOptions['format']): string {
+  if (kind === 'json') return JSON.stringify(balancer);
+  if (kind === 'text') return renderLayout(balancer.layout);
+  return encodeBlueprint(toBlueprint(balancer.layout, balancer.tier, nameOf(balancer)));
+}
