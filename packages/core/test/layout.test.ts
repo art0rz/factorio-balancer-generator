@@ -4,7 +4,8 @@ import { CATALOG } from '../src/catalog.generated.ts';
 import { meetsGuarantee } from '../src/flow.ts';
 import { type Balancer, generateBalancer, NoBalancerError } from '../src/generate.ts';
 import { checkLayout, runLayoutJob } from '../src/layout/job.ts';
-import { areaOf, DIRECTIONS, type Entity, type Layout, splitterTiles, trimSides } from '../src/layout/layout.ts';
+import { areaOf, DIRECTIONS, type Entity, type Layout, splitterTiles } from '../src/layout/layout.ts';
+import { surfaceTunnels, trimSides } from '../src/layout/tidy.ts';
 import { traceLayout } from '../src/layout/trace.ts';
 import { createNodeRunner } from '../src/node.ts';
 import { createInlineRunner } from '../src/runner.ts';
@@ -236,6 +237,49 @@ describe('trimSides', () => {
   test('leaves a layout without empty sides alone', () => {
     const layout = layoutOf(2, 1, [0, 1], [entity('splitter', 1, 0, 2)]);
     expect(trimSides(layout)).toEqual(layout);
+  });
+});
+
+describe('surfaceTunnels', () => {
+  const down = (x: number, ...rows: [Entity['kind'], number][]) => rows.map(([kind, y]) => entity(kind, x, y, 2));
+  const tidy = (layout: Layout) => {
+    const result = surfaceTunnels(layout);
+    expect(() => traceLayout(result)).not.toThrow();
+    return result.entities.filter(({ kind }) => kind !== 'belt' && kind !== 'splitter');
+  };
+
+  test('replaces tunnels that pass below nothing, with or without a gap', () => {
+    expect(tidy(layoutOf(1, 2, [0], down(0, ['tunnel-entrance', 0], ['tunnel-exit', 1])))).toEqual([]);
+    const result = surfaceTunnels(layoutOf(1, 5, [0], down(0, ['belt', 0], ['tunnel-entrance', 1], ['tunnel-exit', 4])));
+    expect(result.entities).toEqual([0, 1, 2, 3, 4].map((y) => entity('belt', 0, y, 2)));
+  });
+
+  test('keeps tunnels that cross something', () => {
+    const layout: Layout = {
+      ...layoutOf(2, 3, [], [...down(0, ['tunnel-entrance', 0], ['tunnel-exit', 2]), entity('belt', 1, 0, 2), entity('belt', 1, 1, 3)]),
+      inputColumns: [0, 1],
+      outputColumns: [0],
+    };
+    layout.entities.push(entity('belt', 0, 1, 2));
+    expect(surfaceTunnels(layout)).toEqual(layout);
+  });
+
+  test('of two tunnels that cross, one stays', () => {
+    const crossing = [
+      entity('tunnel-entrance', 0, 1, 1),
+      entity('tunnel-exit', 2, 1, 1),
+      ...down(1, ['tunnel-entrance', 0], ['tunnel-exit', 2]),
+    ];
+    const kinds = surfaceTunnels(layoutOf(3, 3, [1], crossing)).entities.map(({ kind }) => kind);
+    expect(kinds.filter((kind) => kind !== 'belt')).toEqual(['tunnel-entrance', 'tunnel-exit']);
+    expect(kinds).toHaveLength(5);
+  });
+
+  test('keeps a tunnel that passes in front of an unused splitter output', () => {
+    // The splitter faces east, towards the empty tile below which the tunnel passes.
+    const tunnel = down(1, ['tunnel-entrance', 0], ['tunnel-exit', 2]);
+    const layout = layoutOf(2, 3, [1], [...tunnel, entity('splitter', 0, 0, 1)]);
+    expect(surfaceTunnels(layout)).toEqual(layout);
   });
 });
 

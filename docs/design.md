@@ -145,6 +145,7 @@ Core modules, in `packages/core/src`:
 - **`layout/placement`**, **`layout/channels`**, **`layout/route`**: the router. **`layout/measurer`** measures placements in WebAssembly; `channels` makes the final layout.
 - **`assembly`**, **`assembly.generated`**: load the WebAssembly, which is stored in the code as text, so that there are no extra files to serve. The source is in `packages/core/assembly`. Both parts have a TypeScript twin, and tests compare the two.
 - **`layout/encode`**, **`layout/solver`**, **`search`**: the SAT encoding, the solver interface, and which widths and lengths to try when.
+- **`layout/tidy`**: replaces undergrounds that cross nothing with belts, and removes empty columns at the sides.
 - **`layout/trace`**, **`layout/job`**: the independent check, and the jobs that workers run.
 - **`generate`**, **`runner`**: divides the time between router and solver, and the worker pool.
 - **`blueprint`**, **`render`**: output.

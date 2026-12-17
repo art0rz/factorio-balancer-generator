@@ -3,9 +3,10 @@ import { type NetworkPlan, networkFromPlan, splitterCount } from '../plan.ts';
 import { createRng } from '../random.ts';
 import { synthesizeNetwork } from '../synthesize.ts';
 import { encodeLayout, type GridSize } from './encode.ts';
-import { type Layout, trimSides } from './layout.ts';
+import type { Layout } from './layout.ts';
 import { routeNetwork } from './route.ts';
 import { solveCnf } from './solver.ts';
+import { surfaceTunnels, trimSides } from './tidy.ts';
 import { LayoutError, traceLayout } from './trace.ts';
 
 /** One attempt to lay out a plan on one grid size with the solver. */
@@ -80,13 +81,14 @@ function route(job: RouteJob): LayoutJobResult {
   return { status: 'found', layout: checkLayout(layout, { inputs, outputs, guarantee, splitters }), splitters };
 }
 
-/** Verifies a layout from its entities alone, and removes belts that carry nothing and empty sides. */
+/** Tidies a layout and verifies it from its entities alone. Removes unused belts, needless tunnels and empty sides. */
 export function checkLayout(
   layout: Layout,
   expected: { inputs: number; outputs: number; guarantee: Guarantee; splitters: number },
 ): Layout {
   const { unused } = traceLayout(layout);
-  const clean = trimSides({ ...layout, entities: layout.entities.filter((entity) => !unused.includes(entity)) });
+  const useful = { ...layout, entities: layout.entities.filter((entity) => !unused.includes(entity)) };
+  const clean = trimSides(surfaceTunnels(useful));
   const { network } = traceLayout(clean);
   if (network.inputs.length !== expected.inputs || network.outputs.length !== expected.outputs)
     throw new LayoutError('Wrong number of inputs or outputs');

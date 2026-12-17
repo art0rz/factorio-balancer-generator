@@ -5,6 +5,7 @@ import { checkLayout } from '../src/layout/job.ts';
 import { Measurer } from '../src/layout/measurer.ts';
 import { assignRows, createPlacement, findEnds, mutate, neededWidth } from '../src/layout/placement.ts';
 import { routeNetwork } from '../src/layout/route.ts';
+import { surfaceTunnels } from '../src/layout/tidy.ts';
 import { buildNetwork, buildUniversalNetwork, connectInSeries, type Network, reverseNetwork } from '../src/network.ts';
 import { networkFromPlan } from '../src/plan.ts';
 import { createRng } from '../src/random.ts';
@@ -21,7 +22,8 @@ describe('routeNetwork', () => {
     for (const plan of CATALOG) {
       const network = networkFromPlan(plan, createRng(1));
       const layout = routeNetwork(network, { tunnelGap: 4, seed: 1, timeLimitMs: 0 })!;
-      expect(() => checkLayout(layout, describeNetwork(network, plan.guarantee))).not.toThrow();
+      const checked = checkLayout(layout, describeNetwork(network, plan.guarantee));
+      expect(surfaceTunnels(checked)).toEqual(checked);
     }
   }, 120_000);
 

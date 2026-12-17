@@ -31,22 +31,6 @@ export interface Layout {
 
 export const areaOf = ({ width, length }: Layout) => width * length;
 
-/** Removes empty columns on both sides. */
-export function trimSides(layout: Layout): Layout {
-  const { inputColumns, outputColumns, entities } = layout;
-  const columns = [...inputColumns, ...outputColumns];
-  for (const entity of entities) for (const [x] of entity.kind === 'splitter' ? splitterTiles(entity) : [[entity.x]]) columns.push(x);
-  const first = columns.reduce((a, b) => Math.min(a, b));
-  const last = columns.reduce((a, b) => Math.max(a, b));
-  return {
-    ...layout,
-    width: last - first + 1,
-    inputColumns: inputColumns.map((x) => x - first),
-    outputColumns: outputColumns.map((x) => x - first),
-    entities: entities.map((entity) => ({ ...entity, x: entity.x - first })),
-  };
-}
-
 /** Both tiles of a splitter: left, then right. */
 export function splitterTiles({ x, y, direction }: Entity): [number, number][] {
   const right = rightOf(direction);
