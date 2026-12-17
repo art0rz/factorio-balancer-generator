@@ -2,6 +2,7 @@ import '@fontsource/titillium-web/400.css';
 import '@fontsource/titillium-web/600.css';
 import './style.css';
 import { balancerName, browserWorker, createWorkerRunner, generateBalancer, NoBalancerError, type Balancer, type Guarantee, type Tier } from '@factorio-balancer/core';
+import { editorLink } from './editor.ts';
 import { Feed } from './feed.ts';
 import { listMaterials } from './materials.ts';
 import { formatRequest, parseRequest, readNumbers, type Request } from './request.ts';
@@ -22,6 +23,7 @@ const running = element('running');
 const progress = element<HTMLProgressElement>('progress');
 const blueprint = element<HTMLInputElement>('blueprint');
 const copy = element<HTMLButtonElement>('copy');
+const editor = element<HTMLAnchorElement>('editor');
 const viewer = new Viewer(element('viewport'), element('sheet'), element<HTMLCanvasElement>('canvas'));
 
 // One core stays free, so the page and the rest of the computer keep responding.
@@ -159,6 +161,9 @@ function show(balancer: Balancer, text: string): void {
   const size = `${layout.width} wide × ${layout.length} long`;
   element('size').textContent = size;
   blueprint.value = text;
+  const link = editorLink(text, tier);
+  editor.hidden = !link;
+  if (link) editor.href = link;
   element('materials').replaceChildren(
     ...listMaterials(layout, tier).map(({ name, count }) => {
       const item = document.createElement('li');

@@ -18,6 +18,8 @@ Then open http://localhost:5173. Everything runs in the browser, without a serve
 
 `pnpm build` puts the finished page in `packages/web/dist`. Any static host can serve those files, also from a subfolder. Copying with the button needs https or localhost.
 
+"Open in editor" shows the balancer in the [Factorio Blueprint Editor](https://fbe.teoxoy.com/), another website. The button is missing for green belts, very large balancers and phones, because the editor cannot handle those.
+
 ## Command line
 
 ```bash
@@ -70,7 +72,7 @@ With Vite, add `cadical-wasm` to `optimizeDeps.exclude` so its `.wasm` file is f
 
 With every output open, all outputs get the same flow, and no input is held back until the outputs are full. They do not promise to draw evenly from the inputs, or to balance the two lanes of a belt.
 
-Every layout is checked before it is returned: the splitter network is rebuilt from the placed entities and its flow is simulated. Blueprints have not been confirmed in the game yet.
+Every layout is checked before it is returned: the splitter network is rebuilt from the placed entities and its flow is simulated. Blueprints load correctly in the Factorio Blueprint Editor, but have not been tried in the game yet.
 
 ## Development
 

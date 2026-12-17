@@ -136,6 +136,7 @@ Web modules, in `packages/web/src`:
 - **`main`**: the form, and the life of a search.
 - **`request`**: the settings, read from and written to the address.
 - **`feed`**, **`blueprint-worker`**: encode blueprints in a worker, and skip layouts that are already out of date.
+- **`editor`**: the link to the Factorio Blueprint Editor.
 - **`viewer`**, **`drawing`**: scrolling and zooming, and drawing only the visible part of the layout.
 
 Interface rules that the web page depends on:
@@ -173,12 +174,13 @@ Each tile has variables for direction, belt/underground/splitter type and which 
 | `z3-solver` (MIT, about 41 MB) | Too large, and needs the same headers |
 | `logic-solver` (MIT) | Based on the older MiniSat; last published in 2016 |
 
-### Blueprint details to confirm in-game
+### Blueprint details
 
 - Format: `0` + base64(zlib(JSON)) [5]. `fflate` handles the compression in both environments.
-- The wiki page is marked as outdated for Factorio 2.0. It says direction values appear to be doubled compared with 1.1.
-- Underground distance is 4, 6 and 8 for the base-game tiers [6]. The turbo distance was not found in the pages read.
-- Splitter position offsets are not documented there. Use a blueprint exported from the game as a test fixture.
+- Underground distance is 4, 6 and 8 for the base-game tiers [6], and 10 for turbo [7].
+- The wiki does not say how 2.x stores directions and splitter positions [5]. The Factorio Blueprint Editor [8], which reads 2.x blueprints, does confirm our choices: a yellow, a red and a blue balancer came back from it with every entity unchanged.
+- That editor has no Space Age entities, so it cannot show green belts. The Factorio Blueprint Visualizer [9] can, but without directions.
+- Neither tool moves items, so a test in the game is still needed.
 
 ### Tooling
 
@@ -199,3 +201,6 @@ TypeScript, pnpm workspaces, Vitest, tsdown, Vite, `fflate` and `commander`.
 4. https://github.com/alegnani/verifactory
 5. https://wiki.factorio.com/Blueprint_string_format
 6. https://wiki.factorio.com/Belt_transport_system
+7. https://wiki.factorio.com/Turbo_underground_belt
+8. https://fbe.teoxoy.com
+9. https://github.com/piebro/factorio-blueprint-visualizer

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { splitterTiles, type Entity, type Layout } from '@factorio-balancer/core';
 import { pointsFrom, prepareDrawing } from '../src/drawing.ts';
+import { editorLink } from '../src/editor.ts';
 import { listMaterials } from '../src/materials.ts';
 import { DEFAULT_REQUEST, formatRequest, parseRequest, readNumbers, type Request } from '../src/request.ts';
 
@@ -72,4 +73,10 @@ test.each([0, 1, 2, 3] as const)('draws the right half of a splitter where the b
   const [left, right] = splitterTiles(entity('splitter', 5, 5, direction));
   const drawn = pointsFrom(left[0], left[1], direction)(1, 0);
   expect([drawn[0] - right[0], drawn[1] - right[1]].map(Math.abs)).toEqual([0, 0]);
+});
+
+test('links to the editor, except for what it cannot show', () => {
+  expect(editorLink('0eN+/=', 'blue')).toBe('https://fbe.teoxoy.com/?source=0eN+/=');
+  expect(editorLink('0eN+/=', 'green')).toBeNull();
+  expect(editorLink('A'.repeat(60_001), 'yellow')).toBeNull();
 });
