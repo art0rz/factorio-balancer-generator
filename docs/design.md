@@ -169,7 +169,10 @@ Web modules, in `packages/web/src`:
 - **`request`**: the settings, read from and written to the address.
 - **`feed`**, **`blueprint-worker`**: encode blueprints in a worker, and skip layouts that are already out of date.
 - **`editor`**: the link to the Factorio Blueprint Editor.
-- **`viewer`**, **`drawing`**: scrolling and zooming, and drawing only the visible part of the layout.
+- **`viewer`**, **`drawing`**: scrolling and zooming, and drawing only the visible part of the layout, with flow, highlights, moving belts and numbered rows and columns.
+- **`analysis`**, **`explorer`**: the network of the shown layout (`traceLayout` says which belt every tile carries), the flow for the inputs and outputs the reader switched, and what to light up for what they point at.
+- **`arrange`**, **`network-view`**: the network as layers from inputs to outputs, ordered to cross fewer belts.
+- **`progress-chart`**: how the best layout got better over the search, and the area the solver ruled out.
 
 Interface rules that the web page depends on:
 

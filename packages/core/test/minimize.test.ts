@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { Cnf } from '../src/layout/cnf.ts';
 import type { Entity, Layout } from '../src/layout/layout.ts';
 import { solveCnf } from '../src/layout/solver.ts';
-import { beltCostOf, isBetter, MINIMIZE } from '../src/minimize.ts';
+import { beltCostOf, isBetter, MINIMIZE, mainMeasure } from '../src/minimize.ts';
 
 const layoutOf = (width: number, length: number, ...kinds: Entity['kind'][]): Layout => ({
   width,
@@ -33,6 +33,11 @@ describe('isBetter', () => {
     expect(isBetter(layoutOf(5, 3), layoutOf(6, 3), 'length')).toBe(true);
     expect(isBetter(layoutOf(5, 3), layoutOf(5, 4), 'width')).toBe(true);
   });
+});
+
+test('the main measure is what each goal makes smallest', () => {
+  const layout = layoutOf(8, 3, 'belt', 'splitter');
+  expect(MINIMIZE.map((minimize) => mainMeasure(layout, minimize))).toEqual([24, 3, 8, 11]);
 });
 
 test('the belt cost leaves out splitters', () => {

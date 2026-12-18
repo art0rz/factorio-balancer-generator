@@ -13,8 +13,8 @@ export {
   type Layout,
   splitterTiles,
 } from './layout/layout.ts';
-export { LayoutError, traceLayout } from './layout/trace.ts';
-export { MINIMIZE, type Minimize } from './minimize.ts';
+export { LayoutError, type Trace, traceLayout } from './layout/trace.ts';
+export { MINIMIZE, type Minimize, mainMeasure } from './minimize.ts';
 export type { Network, Splitter } from './network.ts';
 export { renderLayout } from './render.ts';
 export { browserWorker, createInlineRunner, createWorkerRunner, type LayoutRunner, type WorkerHandle } from './runner.ts';

@@ -11,12 +11,22 @@ interface Piece {
   side: 0 | 1;
 }
 
+export interface Trace {
+  network: Network;
+  /** Entities that no items pass. */
+  unused: Entity[];
+  /** The arc that every used belt and tunnel piece carries. */
+  arcOf: Map<Entity, number>;
+  /** The index in `network.splitters` of every splitter. */
+  splitterOf: Map<Entity, number>;
+}
+
 /**
  * Rebuilds the splitter network from placed entities alone, following belt rules. It shares no
  * logic with the encoder, so it catches encoder mistakes. Throws LayoutError on anything the
  * generator should never place, such as side-loading, spills or unpaired tunnels.
  */
-export function traceLayout(layout: Layout): { network: Network; unused: Entity[] } {
+export function traceLayout(layout: Layout): Trace {
   const { width, length, tunnelGap } = layout;
   const key = (x: number, y: number) => y * width + x;
   const pieces = new Map<number, Piece & { x: number; y: number }>();
@@ -79,14 +89,21 @@ export function traceLayout(layout: Layout): { network: Network; unused: Entity[
   };
   const visited = new Set<Entity>(splitters);
   const outputsByColumn = new Map<number, number>();
+  const arcOf = new Map<Entity, number>();
 
   /** Follows a belt to its consumer. Returns false if nothing accepts the items. */
   const follow = (startX: number, startY: number, from: Direction, arc: number): boolean => {
     let [x, y, d] = [startX, startY, from];
+    const passed: Entity[] = [];
+    // A dead end gives its arc number to the next belt, so only belts that arrive somewhere keep theirs.
+    const arrive = () => {
+      for (const entity of passed) arcOf.set(entity, arc);
+      return true;
+    };
     for (;;) {
       if (y === length && d === 2 && layout.outputColumns.includes(x)) {
         outputsByColumn.set(x, arc);
-        return true;
+        return arrive();
       }
       const piece = pieceAt(x, y);
       if (!piece) {
@@ -97,14 +114,16 @@ export function traceLayout(layout: Layout): { network: Network; unused: Entity[
       if (entity.kind === 'splitter') {
         if (entity.direction !== d) return false;
         network.splitters[splitters.indexOf(entity)].in[side] = arc;
-        return true;
+        return arrive();
       }
       if (visited.has(entity)) throw new LayoutError(`Two belts meet at ${x},${y}`);
       visited.add(entity);
+      passed.push(entity);
       d = entity.direction;
       if (entity.kind === 'tunnel-entrance') {
         [x, y] = tunnelEnd(x, y, d);
         visited.add(pieceAt(x, y)!.entity);
+        passed.push(pieceAt(x, y)!.entity);
       }
       x += DX[d];
       y += DY[d];
@@ -133,5 +152,5 @@ export function traceLayout(layout: Layout): { network: Network; unused: Entity[
   const unused = layout.entities.filter((entity) => !visited.has(entity));
   const countUnused = (kind: EntityKind) => unused.filter((entity) => entity.kind === kind).length;
   if (countUnused('tunnel-entrance') !== countUnused('tunnel-exit')) throw new LayoutError('A tunnel piece has no partner');
-  return { network, unused };
+  return { network, unused, arcOf, splitterOf: new Map(splitters.map((splitter, i) => [splitter, i])) };
 }

@@ -16,6 +16,8 @@ pnpm dev
 
 Then open http://localhost:5173. Everything runs in the browser, without a server. The address holds the settings, so a link to a size can be shared.
 
+To see how a balancer behaves, set what each input supplies (0 to 100% of a full belt) and block outputs, or click their arrows to switch them: the belts then show how much they carry, and the ends show each share. The flow is the steady state of the splitter network, the same model the generator checks balancers with; it does not model belt lanes. Pointing at a belt lights up everywhere its items can go. "Network" shows the splitters and the belts between them without their places, with belts that loop back dashed. "Search progress", under the layout, opens a chart of how the best layout got better during the search.
+
 `pnpm build` puts the finished page in `packages/web/dist`. Any static host can serve those files, also from a subfolder. Copying with the button needs https or localhost.
 
 "Open in editor" shows the balancer in the [Factorio Blueprint Editor](https://fbe.teoxoy.com/), another website. The button is missing for green belts, very large balancers and phones, because the editor cannot handle those.

@@ -31,6 +31,28 @@ describe('traceLayout', () => {
     expect(meetsGuarantee(network, 'balanced')).toBe(true);
   });
 
+  test('says which arc every belt and tunnel piece carries', () => {
+    const splitter = entity('splitter', 1, 1, 2);
+    const entrance = entity('tunnel-entrance', 0, 2, 2);
+    const exit = entity('tunnel-exit', 0, 4, 2);
+    const belts = [
+      entity('belt', 0, 0, 2),
+      entity('belt', 1, 0, 2),
+      entity('belt', 1, 2, 2),
+      entity('belt', 1, 3, 2),
+      entity('belt', 1, 4, 2),
+    ];
+    const { network, arcOf, splitterOf } = traceLayout(layoutOf(2, 5, [0, 1], [...belts, splitter, entrance, exit]));
+    expect(splitterOf.get(splitter)).toBe(0);
+    const [inputA, inputB] = network.inputs;
+    expect([arcOf.get(belts[0]), arcOf.get(belts[1])]).toEqual([inputA, inputB]);
+    // Facing south, the left half is the eastern tile.
+    const [left, right] = network.splitters[0].out;
+    expect(arcOf.get(belts[2])).toBe(left);
+    expect([arcOf.get(entrance), arcOf.get(exit)]).toEqual([right, right]);
+    expect(network.outputs).toEqual([right, left]);
+  });
+
   test.each<[string, Layout]>([
     [
       'side-loading',

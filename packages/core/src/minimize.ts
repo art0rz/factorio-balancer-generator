@@ -29,6 +29,9 @@ const MEASURES: Record<Minimize, ((layout: Layout) => number)[]> = {
   materials: [costOf, areaOf],
 };
 
+/** The number that a goal makes as small as it can: tiles, rows, columns or cost in belts. */
+export const mainMeasure = (layout: Layout, minimize: Minimize) => MEASURES[minimize][0](layout);
+
 export function isBetter(a: Layout, b: Layout, minimize: Minimize): boolean {
   for (const measure of MEASURES[minimize]) {
     const difference = measure(a) - measure(b);

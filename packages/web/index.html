@@ -152,17 +152,52 @@
 
       <section id="preview" aria-label="Layout" hidden>
         <div class="toolbar">
-          <p>Belts enter at the top and leave at the bottom.</p>
-          <div>
+          <fieldset class="views" aria-label="View">
+            <button id="show-layout" type="button" aria-pressed="true">Layout</button>
+            <button id="show-network" type="button" aria-pressed="false">Network</button>
+          </fieldset>
+          <label class="check"><input id="moving" type="checkbox" /> Moving belts</label>
+          <div class="zoom">
             <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
             <button id="zoom-fit" type="button">Fit</button>
             <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
           </div>
         </div>
+        <details class="flow">
+          <summary><span id="flow-summary" aria-live="polite"></span> <span class="more">Change belts</span></summary>
+          <div class="switches">
+            <span>Inputs</span>
+            <fieldset id="input-switches" aria-label="What each input supplies"></fieldset>
+            <span>Outputs</span>
+            <fieldset id="output-switches" aria-label="Outputs open or blocked"></fieldset>
+            <button id="all-on" type="button">All on</button>
+          </div>
+          <p class="hint">Clicking an arrow above or below the layout also switches its belt. Point at a belt to see where its items go.</p>
+        </details>
         <!-- biome-ignore lint/a11y/noNoninteractiveTabindex: makes it possible to scroll with the keyboard -->
         <section id="viewport" tabindex="0" aria-label="Scrollable layout">
           <div id="sheet"><canvas id="canvas" role="img"></canvas></div>
         </section>
+        <!-- biome-ignore lint/a11y/noNoninteractiveTabindex: makes it possible to scroll with the keyboard -->
+        <section id="network" tabindex="0" aria-label="Network of splitters" hidden></section>
+        <details id="progress-panel" class="panel" hidden>
+          <summary><strong>Search progress</strong> <span class="story"></span></summary>
+          <figure id="progress-chart" aria-label="The best layout over the time searched">
+            <svg aria-hidden="true"></svg>
+            <details>
+              <summary>As a table</summary>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Best layout</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </details>
+          </figure>
+        </details>
       </section>
     </main>
     <script type="module" src="/src/main.ts"></script>
