@@ -13,7 +13,10 @@
   </head>
   <body>
     <form id="form" novalidate>
-      <h1>Balancer generator</h1>
+      <div class="brand">
+        <h1>Balancer generator</h1>
+        <button id="about-open" class="quiet" type="button" aria-haspopup="dialog">About</button>
+      </div>
 
       <div class="ports">
         <div class="field">
@@ -200,6 +203,59 @@
         </details>
       </section>
     </main>
+    <dialog id="about" aria-labelledby="about-title">
+      <div class="about-head">
+        <h2 id="about-title">About</h2>
+        <form method="dialog"><button class="quiet" type="submit" aria-label="Close">✕</button></form>
+      </div>
+      <p>
+        Makes belt balancers for Factorio 2.x, for any number of inputs and outputs, as blueprint strings to paste into the game. Everything
+        runs in your browser; nothing is sent to a server.
+      </p>
+
+      <h3>How it works</h3>
+      <ol>
+        <li>
+          <b>Network.</b> First it decides which splitter feeds which. It builds a known construction, then removes splitters as long as the
+          result still passes the checks. The smallest networks for sizes up to 8→8 are stored ready-made.
+        </li>
+        <li>
+          <b>Layout.</b> Then it places the splitters, belts and undergrounds. A router always finds a layout within seconds and keeps
+          making it smaller by trying changes at random. For small networks a SAT solver also searches for the smallest layout, and can
+          prove that nothing shorter exists.
+        </li>
+        <li>
+          <b>Check.</b> Before a layout is shown, the network is traced again from the placed entities alone, and its flow is simulated
+          under many loads of full, empty and partly full belts.
+        </li>
+      </ol>
+
+      <h3>What it promises</h3>
+      <ul>
+        <li><b>Even outputs only:</b> with every output open, all outputs get the same.</li>
+        <li><b>Balanced:</b> also, no input is held back until the outputs are full.</li>
+        <li><b>Throughput-unlimited:</b> also, full speed even when some belts are blocked.</li>
+      </ul>
+      <p class="hint">
+        The checks are numerical tests, not proofs. The two lanes of a belt are not balanced separately. Blueprints are checked in the
+        Factorio Blueprint Editor, not in the game itself.
+      </p>
+
+      <h3>Credits</h3>
+      <p>
+        The flow model follows Couëtoux, Gastaldi and Naves,
+        <a href="https://arxiv.org/abs/2404.05472" target="_blank" rel="noreferrer">The steady-states of splitter networks</a>. Layouts are
+        solved with the CaDiCaL SAT solver, through cadical-wasm. "Open in editor" uses the
+        <a href="https://fbe.teoxoy.com/" target="_blank" rel="noreferrer">Factorio Blueprint Editor</a>, which receives the blueprint.
+        Factorio is a game by Wube Software; this tool is not affiliated with it.
+      </p>
+      <p class="hint">
+        Source code:
+        <a href="https://github.com/art0rz/factorio-balancer-generator" target="_blank" rel="noreferrer"
+          >github.com/art0rz/factorio-balancer-generator</a
+        >. MIT license. © 2026 Stuart van Beek.
+      </p>
+    </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

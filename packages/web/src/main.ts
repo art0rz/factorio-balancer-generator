@@ -314,6 +314,12 @@ for (const button of form.querySelectorAll<HTMLButtonElement>('[data-step]')) {
   });
 }
 element('stop').addEventListener('click', () => search?.abort());
+const about = element<HTMLDialogElement>('about');
+element('about-open').addEventListener('click', () => about.showModal());
+// Clicking the dimmed page around the dialog closes it too.
+about.addEventListener('click', (event) => {
+  if (event.target === about) about.close();
+});
 blueprint.addEventListener('focus', () => blueprint.select());
 copy.addEventListener('click', async () => {
   let message = 'Copied';
