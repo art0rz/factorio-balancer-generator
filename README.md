@@ -96,4 +96,4 @@ pnpm format   # format everything and apply safe fixes
 
 The slowest loops are written in AssemblyScript, in `packages/core/assembly`. After changing them, run `pnpm --filter @factorio-balancer/core assembly` to compile them into `src/assembly.generated.ts`. Do not put decorators such as `@inline` on plain functions there: that is not valid TypeScript, so Biome cannot read the file. The compiler inlines small functions by itself.
 
-See [docs/design.md](docs/design.md) for the research and design.
+See [docs/design.md](docs/design.md) for how the generator works.
