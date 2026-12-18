@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { CATALOG } from '../src/catalog.generated.ts';
 import type { LayoutJobResult, SolveJob } from '../src/layout/job.ts';
-import { areaOf, type Layout } from '../src/layout/layout.ts';
+import type { Entity, Layout } from '../src/layout/layout.ts';
+import { isBetter } from '../src/minimize.ts';
 import type { LayoutRunner } from '../src/runner.ts';
 import { type SearchOptions, searchLayout } from '../src/search.ts';
 
@@ -16,6 +17,7 @@ const layoutOf = (width: number, length: number): Layout => ({
   outputColumns: [],
   entities: [],
 });
+const ofArea = (area: number) => layoutOf(area, 1);
 const found = (width: number, length: number): LayoutJobResult => ({ status: 'found', layout: layoutOf(width, length), splitters: 1 });
 
 /** Answers jobs without solving anything. Answering with null leaves a job running until it is cancelled. */
@@ -46,12 +48,13 @@ function fakeSolver(answer: (job: SolveJob, index: number) => LayoutJobResult | 
 async function search(runner: LayoutRunner, options: Partial<SearchOptions> = {}) {
   const layouts: Layout[] = [];
   const minimumAreas: number[] = [];
-  const firstLimit = options.areaLimit?.() ?? Infinity;
+  const minimize = options.minimize ?? 'area';
   const result = await searchLayout(plan, {
     minWidth: 4,
     maxWidth: 8,
     maxLength: 10,
-    areaLimit: () => Math.min(firstLimit, ...layouts.map(areaOf)),
+    minimize,
+    best: () => layouts.reduce<Layout | null>((best, layout) => (best && !isBetter(layout, best, minimize) ? best : layout), null),
     tunnelGap: 4,
     timeLimitMs: 1e9,
     seed: 1,
@@ -69,21 +72,21 @@ const areaOfJob = ({ size }: SolveJob) => size.width * size.length;
 describe('which shapes are tried', () => {
   test('all that are within the limits and smaller than the best layout, and no others', async () => {
     const { runner, jobs } = fakeSolver(() => IMPOSSIBLE);
-    const { exhausted } = await search(runner, { minWidth: 5, maxWidth: 5, areaLimit: () => 31 });
+    const { exhausted } = await search(runner, { minWidth: 5, maxWidth: 5, best: () => ofArea(31) });
     expect(jobs.map(shapeOf).sort()).toEqual(['5×1', '5×2', '5×3', '5×4', '5×5', '5×6']);
     expect(exhausted).toBe(true);
   });
 
   test('every third try is one of the two narrowest widths', async () => {
     const { runner, jobs } = fakeSolver((_, index) => (index < 12 ? TIMEOUT : IMPOSSIBLE));
-    await search(runner, { areaLimit: () => 60 });
+    await search(runner, { best: () => ofArea(60) });
     const narrow = jobs.slice(0, 12).map(({ size }) => size.width < 6);
     expect(narrow).toEqual([0, 1, 2, 3].flatMap(() => [true, false, false]));
   });
 
   test('shapes far smaller than the best layout wait for the others', async () => {
     const { runner, jobs } = fakeSolver(() => IMPOSSIBLE);
-    await search(runner, { areaLimit: () => 50 });
+    await search(runner, { best: () => ofArea(50) });
     const isSmall = jobs.map((job) => areaOfJob(job) < 30);
     expect(isSmall).toContain(true);
     expect(isSmall).toContain(false);
@@ -122,10 +125,69 @@ describe('which shapes are tried', () => {
   });
 });
 
+describe('what to minimize', () => {
+  const belts = (count: number): Entity[] => Array.from({ length: count }, (_, x) => ({ kind: 'belt', x, y: 0, direction: 2 }));
+
+  test('for the length: only shorter layouts, or narrower ones of the same length', async () => {
+    const { runner, jobs } = fakeSolver(() => IMPOSSIBLE);
+    await search(runner, { minimize: 'length', best: () => layoutOf(6, 5) });
+    expect(Math.max(...jobs.map(({ size }) => size.length))).toBe(5);
+    for (const { size } of jobs) if (size.length === 5) expect(size.width).toBeLessThan(6);
+    // Wider is fine, as long as it is shorter.
+    expect(jobs.some(({ size }) => size.width === 8)).toBe(true);
+  });
+
+  test('for the width: only narrower layouts, or shorter ones of the same width', async () => {
+    const { runner, jobs } = fakeSolver(() => IMPOSSIBLE);
+    await search(runner, { minimize: 'width', best: () => layoutOf(6, 5) });
+    expect(Math.max(...jobs.map(({ size }) => size.width))).toBe(6);
+    for (const { size } of jobs) if (size.width === 6) expect(size.length).toBeLessThan(5);
+    // Longer is fine, as long as it is narrower.
+    expect(jobs.some(({ size }) => size.length > 5)).toBe(true);
+  });
+
+  test('for the width: mostly tries the narrowest, but also shorter layouts', async () => {
+    const { runner, jobs } = fakeSolver((_, index) => (index < 10 ? TIMEOUT : IMPOSSIBLE));
+    await search(runner, { minimize: 'width', best: () => layoutOf(6, 8) });
+    const widths = jobs.slice(0, 8).map(({ size }) => size.width);
+    expect(widths.filter((width) => width === 6)).toHaveLength(1);
+    expect(widths.filter((width) => width === 4).length).toBeGreaterThanOrEqual(6);
+  });
+
+  test('for the materials: the solver must find something cheaper, also in larger shapes', async () => {
+    const best: Layout = { ...layoutOf(5, 6), entities: belts(100) };
+    const { runner, jobs } = fakeSolver(() => IMPOSSIBLE);
+    const { isShortest } = await search(runner, { minimize: 'materials', best: () => best });
+    for (const job of jobs) expect(job.maxBeltCost).toBe(97);
+    expect(Math.max(...jobs.map(areaOfJob))).toBeGreaterThan(30);
+    // Nothing cheaper exists, which says nothing about shorter ones.
+    expect(isShortest(best)).toBe(false);
+  });
+
+  test('for the materials: a cheaper layout replaces jobs that could find something worse', async () => {
+    let best: Layout = { ...layoutOf(5, 6), entities: belts(100) };
+    const solver = fakeSolver((_, index) => {
+      if (index < 2) return null;
+      if (index > 2) return IMPOSSIBLE;
+      best = { ...best, entities: belts(50) };
+      return { status: 'found', layout: best, splitters: 1 };
+    }, 3);
+    await search(solver.runner, { minimize: 'materials', best: () => best });
+    expect(solver.cancelled).toEqual(solver.jobs.slice(0, 2));
+    for (const job of solver.jobs.slice(3)) expect(job.maxBeltCost).toBe(48);
+  });
+
+  test('other goals set no cost limit', async () => {
+    const { runner, jobs } = fakeSolver(() => IMPOSSIBLE);
+    await search(runner, { best: () => ofArea(20) });
+    for (const job of jobs) expect(job.maxBeltCost).toBeUndefined();
+  });
+});
+
 describe('what a result changes', () => {
   test('an impossible shape rules out narrower ones of that length only', async () => {
     const { runner, jobs } = fakeSolver(({ size }) => (size.width === 8 ? IMPOSSIBLE : TIMEOUT));
-    const { exhausted } = await search(runner, { maxLength: 4, areaLimit: () => 33 });
+    const { exhausted } = await search(runner, { maxLength: 4, best: () => ofArea(33) });
     expect(exhausted).toBe(true);
     for (const length of [1, 2, 3, 4]) {
       const ofLength = jobs.filter(({ size }) => size.length === length);
@@ -136,7 +198,7 @@ describe('what a result changes', () => {
 
   test('an impossible shape says nothing about wider ones', async () => {
     const { runner, jobs } = fakeSolver(() => IMPOSSIBLE);
-    await search(runner, { maxLength: 4, areaLimit: () => 33 });
+    await search(runner, { maxLength: 4, best: () => ofArea(33) });
     for (const length of [1, 2, 3, 4]) expect(jobs.map(shapeOf)).toContain(`8×${length}`);
   });
 
@@ -147,7 +209,7 @@ describe('what a result changes', () => {
       cancelledBefore.push(solver.cancelled.length > 0);
       return index === 0 ? null : IMPOSSIBLE;
     }, 2);
-    await search(solver.runner, { areaLimit: () => 33, maxLength: 4 });
+    await search(solver.runner, { best: () => ofArea(33), maxLength: 4 });
     const [first, ...others] = solver.jobs;
     const ruledOutBy = 1 + others.findIndex(({ size }) => size.length === first.size.length && size.width > first.size.width);
     expect(ruledOutBy).toBeGreaterThan(0);
@@ -180,14 +242,14 @@ describe('what a result changes', () => {
       limit = 11;
       return index < 4 ? TIMEOUT : IMPOSSIBLE;
     });
-    await search(runner, { minWidth: 5, maxWidth: 5, areaLimit: () => limit });
+    await search(runner, { minWidth: 5, maxWidth: 5, best: () => ofArea(limit) });
     expect(areaOfJob(jobs[0])).toBeGreaterThan(10);
     for (const job of jobs.slice(1)) expect(areaOfJob(job)).toBeLessThanOrEqual(10);
   });
 
   test('reports the smallest area that is not ruled out', async () => {
     const { runner } = fakeSolver(() => IMPOSSIBLE);
-    const { minimumAreas } = await search(runner, { minWidth: 5, maxWidth: 5, maxLength: 4, areaLimit: () => 21 });
+    const { minimumAreas } = await search(runner, { minWidth: 5, maxWidth: 5, maxLength: 4, best: () => ofArea(21) });
     expect(minimumAreas).toEqual([...minimumAreas].sort((a, b) => a - b));
     expect(minimumAreas.length).toBeGreaterThan(0);
     for (const area of minimumAreas) expect([5, 10, 15, 20]).toContain(area);

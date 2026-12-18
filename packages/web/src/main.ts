@@ -8,6 +8,7 @@ import {
   createWorkerRunner,
   type Guarantee,
   generateBalancer,
+  type Minimize,
   NoBalancerError,
   type Tier,
 } from '@factorio-balancer/core';
@@ -25,6 +26,7 @@ const fields = {
   width: element<HTMLInputElement>('width'),
   length: element<HTMLInputElement>('length'),
 };
+const minimize = element<HTMLSelectElement>('minimize');
 const seconds = element<HTMLSelectElement>('seconds');
 const problem = element('problem');
 const status = element('status');
@@ -66,6 +68,7 @@ let clock: ReturnType<typeof setInterval> | undefined;
 
 function fillForm(request: Request): void {
   for (const [name, input] of Object.entries(fields)) input.value = String(request[name as keyof typeof fields] ?? '');
+  minimize.value = request.minimize;
   seconds.value = String(request.seconds);
   for (const name of ['tier', 'guarantee'] as const)
     form.querySelector<HTMLInputElement>(`[name=${name}][value=${request[name]}]`)!.checked = true;
@@ -87,7 +90,13 @@ function readForm(): Request | null {
   if (wrong) fields[wrong.field].focus();
   if ('field' in numbers) return null;
   const data = new FormData(form);
-  return { ...numbers, tier: data.get('tier') as Tier, guarantee: data.get('guarantee') as Guarantee, seconds: Number(seconds.value) };
+  return {
+    ...numbers,
+    tier: data.get('tier') as Tier,
+    guarantee: data.get('guarantee') as Guarantee,
+    minimize: minimize.value as Minimize,
+    seconds: Number(seconds.value),
+  };
 }
 
 async function generate(request: Request): Promise<void> {
@@ -109,6 +118,7 @@ async function generate(request: Request): Promise<void> {
       outputs: request.outputs,
       tier: request.tier,
       guarantee: request.guarantee,
+      minimize: request.minimize,
       ...(request.width !== null && { width: request.width }),
       ...(request.length !== null && { maxLength: request.length }),
       timeLimitMs: request.seconds * 1000,
@@ -117,13 +127,13 @@ async function generate(request: Request): Promise<void> {
       onProgress(progress) {
         if (search !== controller || !progress.best || progress.best === best) return;
         best = progress.best;
-        status.textContent = 'Looking for a smaller layout';
+        status.textContent = 'Looking for a better layout';
         feed.push(best);
       },
     });
     outcome = balancer.provenShortest ? 'Done. No shorter layout exists for these splitters at this width.' : 'Done';
   } catch (error) {
-    if (controller.signal.aborted) outcome = best ? 'Stopped. This is the smallest layout so far.' : 'Stopped before there was a layout';
+    if (controller.signal.aborted) outcome = best ? 'Stopped. This is the best layout so far.' : 'Stopped before there was a layout';
     else if (error instanceof NoBalancerError) outcome = `${error.message}. Allow more space, or search for longer.`;
     else outcome = explain(error);
   }

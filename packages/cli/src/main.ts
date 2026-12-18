@@ -6,6 +6,8 @@ import {
   encodeBlueprint,
   type GenerateProgress,
   generateBalancer,
+  MINIMIZE,
+  type Minimize,
   NoBalancerError,
   renderLayout,
   TIERS,
@@ -18,6 +20,7 @@ import { Command, InvalidArgumentError, Option } from 'commander';
 interface CliOptions {
   throughputUnlimited?: true;
   tier: Tier;
+  minimize: Minimize;
   width?: number;
   maxLength?: number;
   timeLimit: number;
@@ -45,9 +48,10 @@ new Command('factorio-balancer')
   .argument('<outputs>', 'number of output belts', wholeNumber)
   .option('-u, --throughput-unlimited', 'keep full throughput even when some belts are blocked (makes larger balancers)')
   .addOption(new Option('-t, --tier <tier>', 'belt tier').choices(Object.keys(TIERS)).default('yellow'))
+  .addOption(new Option('-m, --minimize <what>', 'what to make as small as possible').choices(MINIMIZE).default('area'))
   .option('-w, --width <tiles>', 'widest layout to accept; a tight limit can make a size impossible', wholeNumber)
   .option('--max-length <tiles>', 'longest layout to accept', wholeNumber)
-  .option('-l, --time-limit <seconds>', 'how long to look for a smaller layout', positive, 60)
+  .option('-l, --time-limit <seconds>', 'how long to look for a better layout', positive, 60)
   .option('--quick', 'return a larger layout after a few seconds')
   .option('-j, --jobs <count>', 'layouts to try in parallel', wholeNumber, Math.max(1, availableParallelism() - 1))
   .option('--seed <number>', 'random seed', wholeNumber, 1)
@@ -70,6 +74,7 @@ async function run(inputs: number, outputs: number, options: CliOptions): Promis
       runner,
       guarantee: options.throughputUnlimited ? 'throughput-unlimited' : 'balanced',
       tier: options.tier,
+      minimize: options.minimize,
       ...(options.width && { width: options.width }),
       ...(options.maxLength && { maxLength: options.maxLength }),
       timeLimitMs: options.timeLimit * 1000,
@@ -87,7 +92,7 @@ async function run(inputs: number, outputs: number, options: CliOptions): Promis
 function createProgressPrinter(): (progress: GenerateProgress) => void {
   let last = '';
   return ({ best, minimumArea }) => {
-    const found = best ? `Smallest so far: ${best.layout.width}×${best.layout.length}` : 'Making a first layout';
+    const found = best ? `Best so far: ${best.layout.width}×${best.layout.length}` : 'Making a first layout';
     const line = minimumArea > 1 ? `${found} (nothing below ${minimumArea} tiles for these splitters)` : found;
     if (line !== last) console.error(line);
     last = line;
@@ -96,7 +101,7 @@ function createProgressPrinter(): (progress: GenerateProgress) => void {
 
 function summarize(balancer: Balancer, preview: boolean): string {
   const { width, length } = balancer.layout;
-  const size = `${width}×${length} tiles, ${balancer.splitters} splitters, ${balancer.provenShortest ? 'shortest possible for this splitter network and width' : 'a smaller one may exist'}`;
+  const size = `${width}×${length} tiles, ${balancer.splitters} splitters, ${balancer.provenShortest ? 'shortest possible for this splitter network and width' : 'a better one may exist'}`;
   return `${balancerName(balancer)}: ${size}${preview ? `\n\n${renderLayout(balancer.layout)}\n` : ''}`;
 }
 

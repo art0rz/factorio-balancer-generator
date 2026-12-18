@@ -4,6 +4,7 @@ export { type Balancer, balancerName, type GenerateOptions, type GenerateProgres
 export type { LayoutJob, LayoutJobResult } from './layout/job.ts';
 export { type Direction, type Entity, type EntityKind, type Layout, splitterTiles } from './layout/layout.ts';
 export { LayoutError, traceLayout } from './layout/trace.ts';
+export { MINIMIZE, type Minimize } from './minimize.ts';
 export type { Network, Splitter } from './network.ts';
 export { renderLayout } from './render.ts';
 export { browserWorker, createInlineRunner, createWorkerRunner, type LayoutRunner, type WorkerHandle } from './runner.ts';

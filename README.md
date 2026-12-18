@@ -26,14 +26,15 @@ Then open http://localhost:5173. Everything runs in the browser, without a serve
 node packages/cli/dist/main.js 4 4
 ```
 
-The blueprint string goes to standard output, progress and a preview to standard error. A first layout is ready within seconds for most sizes; the rest of the time goes into making it smaller. Useful options:
+The blueprint string goes to standard output, progress and a preview to standard error. A first layout is ready within seconds for most sizes; the rest of the time goes into making it better. Useful options:
 
 | Option | Meaning |
 | --- | --- |
 | `-u`, `--throughput-unlimited` | Keep full throughput even when some belts are blocked. Makes larger balancers |
 | `-t`, `--tier` | `yellow`, `red`, `blue` or `green` (Space Age) |
+| `-m`, `--minimize` | `area` (default), `length`, `width` or `materials`: the least space, the shortest, the narrowest or the cheapest |
 | `--quick` | Return after a few seconds, with a larger layout |
-| `-l`, `--time-limit` | Seconds to look for a smaller layout, 60 by default. Very large sizes can take longer |
+| `-l`, `--time-limit` | Seconds to look for a better layout, 60 by default. Very large sizes can take longer |
 | `-w`, `--width`, `--max-length` | Largest layout to accept. These can make a size impossible |
 | `-f`, `--format` | `blueprint`, `text` or `json` |
 

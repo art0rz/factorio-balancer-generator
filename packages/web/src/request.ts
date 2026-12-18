@@ -1,4 +1,4 @@
-import { type Guarantee, TIERS, type Tier } from '@factorio-balancer/core';
+import { type Guarantee, MINIMIZE, type Minimize, TIERS, type Tier } from '@factorio-balancer/core';
 
 /** What the form asks for. It is also kept in the address, so a link reproduces the form. */
 export interface Request {
@@ -6,6 +6,7 @@ export interface Request {
   outputs: number;
   tier: Tier;
   guarantee: Guarantee;
+  minimize: Minimize;
   seconds: number;
   /** Null means no limit. */
   width: number | null;
@@ -17,6 +18,7 @@ export const DEFAULT_REQUEST: Request = {
   outputs: 4,
   tier: 'yellow',
   guarantee: 'balanced',
+  minimize: 'area',
   seconds: 30,
   width: null,
   length: null,
@@ -35,6 +37,7 @@ export function parseRequest(query: string): Request {
     outputs: wholeNumber(params.get('out')) ?? DEFAULT_REQUEST.outputs,
     tier: tier !== null && Object.hasOwn(TIERS, tier) ? (tier as Tier) : DEFAULT_REQUEST.tier,
     guarantee: params.has('unlimited') ? 'throughput-unlimited' : 'balanced',
+    minimize: MINIMIZE.find((what) => what === params.get('min')) ?? DEFAULT_REQUEST.minimize,
     seconds: seconds !== null && SEARCH_TIMES.includes(seconds) ? seconds : DEFAULT_REQUEST.seconds,
     width: wholeNumber(params.get('width')),
     length: wholeNumber(params.get('length')),
@@ -45,6 +48,7 @@ export function formatRequest(request: Request): string {
   const params = new URLSearchParams({ in: String(request.inputs), out: String(request.outputs) });
   if (request.tier !== DEFAULT_REQUEST.tier) params.set('tier', request.tier);
   if (request.guarantee === 'throughput-unlimited') params.set('unlimited', '');
+  if (request.minimize !== DEFAULT_REQUEST.minimize) params.set('min', request.minimize);
   if (request.seconds !== DEFAULT_REQUEST.seconds) params.set('seconds', String(request.seconds));
   if (request.width !== null) params.set('width', String(request.width));
   if (request.length !== null) params.set('length', String(request.length));

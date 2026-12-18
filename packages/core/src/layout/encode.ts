@@ -1,3 +1,4 @@
+import { TUNNEL_PIECE_COST } from '../minimize.ts';
 import { NONE } from '../network.ts';
 import type { NetworkPlan } from '../plan.ts';
 import { Cnf } from './cnf.ts';
@@ -42,8 +43,10 @@ interface Tile {
  * Every belt, tunnel and splitter side has exactly one feeder, so side-loading is never used.
  * First and last rows that could simply be deleted are forbidden: a problem without a solution
  * therefore says nothing about shorter grids.
+ *
+ * `maxBeltCost` limits what belts and tunnels together may cost.
  */
-export function encodeLayout(plan: NetworkPlan, { width, length, tunnelGap }: GridSize): Encoding {
+export function encodeLayout(plan: NetworkPlan, { width, length, tunnelGap }: GridSize, maxBeltCost = Infinity): Encoding {
   const cnf = new Cnf();
   const colourBits = Math.max(1, Math.ceil(Math.log2(plan.colours)));
   const tiles: Tile[] = Array.from({ length: width * length }, () => ({
@@ -214,6 +217,19 @@ export function encodeLayout(plan: NetworkPlan, { width, length, tunnelGap }: Gr
       tiles.map((tile) => tile.kind[i]),
     ),
   );
+
+  if (maxBeltCost < Infinity)
+    cnf.atMostWeight(
+      maxBeltCost,
+      tiles.flatMap(({ belt, entrance }) => {
+        const tunnel = cnf.variable();
+        for (const literal of entrance) cnf.add(-literal, tunnel);
+        return [
+          { literal: belt, weight: 1 },
+          { literal: tunnel, weight: 2 * TUNNEL_PIECE_COST },
+        ];
+      }),
+    );
 
   for (const y of [0, length - 1]) {
     const useful = Array.from({ length: width }, (_, x) => {

@@ -105,6 +105,11 @@ Lessons that shaped the code:
 - **Judge search settings by averages over seeds.** A lucky layout can be half the usual size. Blue 4→5 once took 84 tiles, against 143 on average over six other seeds.
 - **Without a first layout, aim past the smallest sizes.** A length limit can stop the router from making one. The solver then only tried a few of the smallest sizes, and with 4 threads it found nothing in 12 runs. Spreading the tries over lengths found 7, and made no clear difference with 12 threads.
 - **Compare search settings side by side, on an idle computer.** Runs of the same rule, one after the other, once gave 0 and 5 of 6, because other work took the processor.
+- **Each goal needs its own search.** Besides the area, the length, the width or the cost of the parts can be minimized.
+  - Length: the solver may go 12 columns wider than the belts. 3→5 then takes 7 to 9 rows, against 11 with 8 extra columns.
+  - Width: most tries go to the narrowest width that is still possible. 8→8 and 4→7 then get no wider than their belts within 20 seconds. 5→5 only did in 1 of 3 runs of a minute.
+  - Materials: the solver gets a cost limit as an extra rule, 3% below the best so far. That finds cheaper layouts for small sizes, such as 2→6 (85 against 94 without), and makes no difference for larger ones.
+- **Sideways belts cost more than they seem.** Raising their price in the router from 0.05 to 0.15 lines per tile made layouts 3% smaller and 3% cheaper, on average over 168 runs.
 - **The solver stops at 12 splitters.** For networks of 13 to 17, it found something in 2 of 68 tries of 100 seconds, and the router alone made slightly smaller layouts.
 - **Redundant clauses matter.** Rules for unused splitter sides are only added when a network has some; always adding them halved the number of seeds that solved 5→5 within a minute.
 
@@ -149,6 +154,7 @@ Core modules, in `packages/core/src`:
 - **`layout/encode`**, **`layout/solver`**, **`search`**: the SAT encoding, the solver interface, and which widths and lengths to try when.
 - **`layout/tidy`**: replaces undergrounds that cross nothing with belts, and removes empty columns at the sides.
 - **`layout/trace`**, **`layout/job`**: the independent check, and the jobs that workers run.
+- **`minimize`**: what makes one layout better than another.
 - **`generate`**, **`runner`**: divides the time between router and solver, and the worker pool.
 - **`blueprint`**, **`render`**: output.
 

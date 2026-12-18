@@ -24,6 +24,12 @@ test('prints JSON and can be quiet', async () => {
   expect(stderr).toBe('');
 });
 
+test('minimizes what is asked for', async () => {
+  const { stdout } = await run('4', '4', '--minimize', 'width', '--format', 'json', '--quiet');
+  expect(JSON.parse(stdout).layout).toMatchObject({ width: 4, length: 7 });
+  expect((await run('4', '4', '--minimize', 'height')).stderr).toContain('Allowed choices are area, length, width, materials');
+}, 60_000);
+
 test('explains bad input', async () => {
   expect(await run('1', '1')).toMatchObject({ code: 1, stdout: '', stderr: 'error: A single belt needs no balancer\n' });
   expect((await run('4', 'x')).stderr).toContain('whole number');
@@ -36,5 +42,5 @@ test('makes sizes that the solver cannot handle', async () => {
   const { code, stdout, stderr } = await run('11', '9', '--quick', '--format', 'json');
   expect(code).toBe(0);
   expect(JSON.parse(stdout).layout.inputColumns).toHaveLength(11);
-  expect(stderr).toContain('Smallest so far');
+  expect(stderr).toContain('Best so far');
 }, 60_000);

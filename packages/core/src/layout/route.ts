@@ -2,6 +2,7 @@
  * Lays out any splitter network without a solver. The result is larger than what the solver can
  * find, but there always is one. Random changes to the placement then make it smaller.
  */
+import type { Minimize } from '../minimize.ts';
 import type { Network } from '../network.ts';
 import { createRng, type Rng } from '../random.ts';
 import { ChannelRouter } from './channels.ts';
@@ -16,14 +17,21 @@ export interface RouteOptions {
   timeLimitMs: number;
   /** The layout may not be wider than this. Default: no limit. */
   maxWidth?: number | undefined;
+  /** Default: `area`. */
+  minimize?: Minimize;
 }
 
-/** Extra width, as a share of the narrowest possible. Which one gives the smallest area varies. */
-const EXTRA_WIDTHS = [0, 0.1];
+/** Extra width, as a share of the narrowest possible. Which one gives the best layout varies, so the seed picks one. */
+const EXTRA_WIDTHS: Record<Minimize, number[]> = {
+  area: [0, 0.1],
+  length: [0.1, 0.3, 0.6, 1],
+  width: [0],
+  materials: [0, 0.1],
+};
 
 /** Null only if the network does not fit in `maxWidth`. */
 export function routeNetwork(network: Network, options: RouteOptions): Layout | null {
-  const { tunnelGap, seed, timeLimitMs, maxWidth = Infinity } = options;
+  const { tunnelGap, seed, timeLimitMs, maxWidth = Infinity, minimize = 'area' } = options;
   const end = performance.now() + timeLimitMs;
   const rng = createRng(seed);
   const ends = findEnds(network);
@@ -35,17 +43,21 @@ export function routeNetwork(network: Network, options: RouteOptions): Layout | 
     const candidate = assignRows(network, ends, rng);
     // With one column more than the belts and splitters need, the router never gets stuck.
     const needed = neededWidth(network, ends, candidate) + 1;
-    const area = needed * Math.max(...candidate);
-    if (needed <= maxWidth && area < smallest) [rows, width, smallest] = [candidate, needed, area];
+    const length = Math.max(...candidate);
+    const size = minimize === 'width' ? needed : minimize === 'length' ? length : needed * length;
+    if (needed <= maxWidth && size < smallest) [rows, width, smallest] = [candidate, needed, size];
   }
   if (!rows) return null;
-  width = Math.min(maxWidth, Math.ceil(width * (1 + EXTRA_WIDTHS[seed % EXTRA_WIDTHS.length])));
+  width = Math.min(maxWidth, Math.ceil(width * (1 + EXTRA_WIDTHS[minimize][seed % EXTRA_WIDTHS[minimize].length])));
   const router = new ChannelRouter(width, network.arcCount, tunnelGap);
   return router.build(improve(createPlacement(network, ends, rows, width), tunnelGap, end, rng), tunnelGap);
 }
 
-/** Shorter runs do not save space by themselves, but lead to placements that do. */
-const RUN_COST = 0.05;
+/**
+ * What a tile of horizontal run costs, in lines. Shorter runs do not save space by themselves, but
+ * lead to placements that do. They also save belts, and tunnels below the run.
+ */
+const RUN_COST = 0.15;
 /** Temperatures for simulated annealing, in lines. */
 const HOT = 1;
 const COLD = 0.07;

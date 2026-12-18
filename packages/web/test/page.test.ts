@@ -8,13 +8,13 @@ import { DEFAULT_REQUEST, formatRequest, parseRequest, type Request, readNumbers
 describe('the address', () => {
   test.each<Request>([
     DEFAULT_REQUEST,
-    { inputs: 7, outputs: 12, tier: 'green', guarantee: 'throughput-unlimited', seconds: 300, width: 14, length: 90 },
+    { inputs: 7, outputs: 12, tier: 'green', guarantee: 'throughput-unlimited', minimize: 'length', seconds: 300, width: 14, length: 90 },
   ])('keeps every setting', (request) => {
     expect(parseRequest(formatRequest(request))).toEqual(request);
   });
 
   test('falls back to the defaults for nonsense', () => {
-    expect(parseRequest('?in=0&out=-3&tier=toString&seconds=9999&width=wide&length=1.5')).toEqual(DEFAULT_REQUEST);
+    expect(parseRequest('?in=0&out=-3&tier=toString&min=height&seconds=9999&width=wide&length=1.5')).toEqual(DEFAULT_REQUEST);
   });
 });
 

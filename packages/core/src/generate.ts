@@ -1,7 +1,8 @@
 import { CATALOG } from './catalog.generated.ts';
 import type { Guarantee } from './flow.ts';
 import type { RouteJob } from './layout/job.ts';
-import { areaOf, type Layout } from './layout/layout.ts';
+import type { Layout } from './layout/layout.ts';
+import { isBetter, type Minimize } from './minimize.ts';
 import { splitterCount } from './plan.ts';
 import type { LayoutRunner } from './runner.ts';
 import { searchLayout } from './search.ts';
@@ -21,6 +22,8 @@ export interface GenerateOptions {
   maxLength?: number;
   /** Default: 60,000. Very large sizes can take longer, because a first layout always gets finished. */
   timeLimitMs?: number;
+  /** What to make as small as possible. Default: `area`. */
+  minimize?: Minimize;
   /** `smallest` (default) uses all the time to save space. `quick` returns after a few seconds. */
   goal?: 'quick' | 'smallest';
   seed?: number;
@@ -29,7 +32,7 @@ export interface GenerateOptions {
 }
 
 export interface GenerateProgress {
-  /** The smallest balancer so far. It is complete and checked, so it is safe to use right away. */
+  /** The best balancer so far. It is complete and checked, so it is safe to use right away. */
   best: Balancer | null;
   /** The smallest area the solver has not ruled out for this splitter network, or 0 if it did not run. */
   minimumArea: number;
@@ -60,7 +63,12 @@ const MAX_SOLVER_SPLITTERS = 12;
 /** Longest layout to ask the solver for; problems grow with the length. */
 const MAX_SOLVER_LENGTH = 60;
 /** Widest layout to ask the solver for, in tiles more than the belts side by side need. */
-const EXTRA_SOLVER_WIDTH = 4;
+const EXTRA_SOLVER_WIDTH: Record<Minimize, number> = {
+  area: 4,
+  length: 12,
+  width: 4,
+  materials: 4,
+};
 const QUICK_MS = 5_000;
 
 /**
@@ -74,6 +82,7 @@ export async function generateBalancer(options: GenerateOptions): Promise<Balanc
     runner,
     guarantee = 'balanced',
     tier = 'yellow',
+    minimize = 'area',
     goal = 'smallest',
     seed = 1,
     width,
@@ -98,11 +107,16 @@ export async function generateBalancer(options: GenerateOptions): Promise<Balanc
   let minimumArea = 0;
   const report = () => onProgress?.({ best, minimumArea });
   const consider = (layout: Layout, splitters: number) => {
-    if (layout.length > maxLength || (best && areaOf(layout) >= areaOf(best.layout))) return;
+    if (layout.length > maxLength || (best && !isBetter(layout, best.layout, minimize))) return;
     best = { inputs, outputs, guarantee, tier, splitters, layout, provenShortest: false };
     report();
   };
-  const router = new Router({ kind: 'route', inputs, outputs, guarantee, plan, tunnelGap, maxWidth: width }, runner, seed, consider);
+  const router = new Router(
+    { kind: 'route', inputs, outputs, guarantee, plan, tunnelGap, minimize, maxWidth: width },
+    runner,
+    seed,
+    consider,
+  );
 
   report();
   const firstRound = Math.min(QUICK_MS, plan ? splitterCount(plan) * 100 : Infinity, solverPlan ? timeLimitMs / 4 : timeLimitMs);
@@ -115,9 +129,10 @@ export async function generateBalancer(options: GenerateOptions): Promise<Balanc
     const search = async () => {
       const result = await searchLayout(solverPlan, {
         minWidth: minimumWidth,
-        maxWidth: Math.min(width ?? Infinity, minimumWidth + EXTRA_SOLVER_WIDTH),
+        maxWidth: Math.min(width ?? Infinity, minimumWidth + EXTRA_SOLVER_WIDTH[minimize]),
         maxLength: Math.min(maxLength, MAX_SOLVER_LENGTH),
-        areaLimit: () => (best ? areaOf(best.layout) : Infinity),
+        minimize,
+        best: () => best?.layout ?? null,
         tunnelGap,
         timeLimitMs: end - performance.now(),
         seed,

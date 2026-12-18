@@ -7,6 +7,7 @@ import { checkLayout, runLayoutJob } from '../src/layout/job.ts';
 import { areaOf, DIRECTIONS, type Entity, type Layout, splitterTiles } from '../src/layout/layout.ts';
 import { surfaceTunnels, trimSides } from '../src/layout/tidy.ts';
 import { traceLayout } from '../src/layout/trace.ts';
+import { beltCostOf, isBetter, type Minimize } from '../src/minimize.ts';
 import { createNodeRunner } from '../src/node.ts';
 import { createInlineRunner } from '../src/runner.ts';
 
@@ -133,6 +134,21 @@ describe('generateBalancer', () => {
     }
   }, 60_000);
 
+  test('minimizes what is asked for', async () => {
+    const runner = createNodeRunner();
+    try {
+      const make = async (minimize: Minimize) =>
+        (await generateBalancer({ inputs: 4, outputs: 4, minimize, timeLimitMs: 5_000, runner })).layout;
+      const [area, length, width, materials] = [await make('area'), await make('length'), await make('width'), await make('materials')];
+      expect(areaOf(area)).toBe(24);
+      expect(length.length).toBe(3);
+      expect([width.width, width.length]).toEqual([4, 7]);
+      for (const layout of [area, length, width]) expect(beltCostOf(materials)).toBeLessThanOrEqual(beltCostOf(layout));
+    } finally {
+      runner.dispose();
+    }
+  }, 60_000);
+
   test('never goes over the width limit', async () => {
     const runner = createNodeRunner();
     try {
@@ -157,8 +173,7 @@ describe('generateBalancer', () => {
       timeLimitMs: 2_000,
       onProgress: ({ best }) => best && best !== seen.at(-1) && seen.push(best),
     });
-    const areas = seen.map(({ layout }) => layout.width * layout.length);
-    expect(areas).toEqual([...new Set(areas)].sort((a, b) => b - a));
+    seen.slice(1).forEach(({ layout }, i) => expect(isBetter(layout, seen[i].layout, 'area')).toBe(true));
     expect(seen.at(-1)!.layout).toBe(result.layout);
     expect(() => checkLayout(seen[0].layout, seen[0])).not.toThrow();
   }, 60_000);

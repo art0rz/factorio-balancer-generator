@@ -1,4 +1,5 @@
 import { type Guarantee, meetsGuarantee } from '../flow.ts';
+import type { Minimize } from '../minimize.ts';
 import { type NetworkPlan, networkFromPlan, splitterCount } from '../plan.ts';
 import { createRng } from '../random.ts';
 import { synthesizeNetwork } from '../synthesize.ts';
@@ -14,6 +15,8 @@ export interface SolveJob {
   kind: 'solve';
   plan: NetworkPlan;
   size: GridSize;
+  /** The most that belts and tunnels may cost. Default: no limit. */
+  maxBeltCost?: number | undefined;
   seed: number;
   timeLimitMs: number;
 }
@@ -26,6 +29,7 @@ export interface RouteJob {
   guarantee: Guarantee;
   plan: NetworkPlan | null;
   tunnelGap: number;
+  minimize: Minimize;
   maxWidth?: number | undefined;
   seed: number;
   /** Large sizes can take longer, because a first layout always gets finished and checked. */
@@ -58,7 +62,7 @@ export async function runLayoutJob(job: LayoutJob): Promise<LayoutJobResult> {
 
 async function solve(job: SolveJob): Promise<LayoutJobResult> {
   const { plan } = job;
-  const { cnf, decode } = encodeLayout(plan, job.size);
+  const { cnf, decode } = encodeLayout(plan, job.size, job.maxBeltCost);
   const result = await solveCnf(cnf, job);
   if (result.status === 'unsatisfiable') return { status: 'impossible' };
   if (result.status === 'unknown') return { status: 'timeout' };

@@ -55,7 +55,17 @@
       </fieldset>
 
       <div class="field">
-        <label for="seconds">Look for a smaller layout for</label>
+        <label for="minimize">Aim for</label>
+        <select id="minimize" name="minimize">
+          <option value="area">Least space</option>
+          <option value="length">Shortest</option>
+          <option value="width">Narrowest</option>
+          <option value="materials">Cheapest parts</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="seconds">Look for a better layout for</label>
         <select id="seconds" name="seconds">
           <option value="5">5 seconds</option>
           <option value="30">30 seconds</option>

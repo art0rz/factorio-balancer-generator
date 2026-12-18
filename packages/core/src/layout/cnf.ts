@@ -24,6 +24,25 @@ export class Cnf {
     this.atMostOne(literals);
   }
 
+  /** The weights of the true literals add up to `limit` at most. */
+  atMostWeight(limit: number, items: readonly { literal: number; weight: number }[]): void {
+    // atLeast[h] after an item means "the weight so far is at least h + 1".
+    let previous: number[] = [];
+    let heaviest = 0;
+    for (const { literal, weight } of items) {
+      heaviest = Math.min(limit, heaviest + weight);
+      const atLeast = this.variablesOf(heaviest);
+      previous.forEach((before, h) => {
+        this.add(-before, atLeast[h]);
+        if (h + weight < limit) this.add(-literal, -before, atLeast[h + weight]);
+        else this.add(-literal, -before);
+      });
+      if (weight > limit) this.add(-literal);
+      else for (let h = 0; h < weight; h++) this.add(-literal, atLeast[h]);
+      previous = atLeast;
+    }
+  }
+
   /** Sequential counter; `count` must be at least 1. */
   exactly(count: number, literals: readonly number[]): void {
     // atLeast[h] after item j means "at least h + 1 of the first j + 1 literals are true".
