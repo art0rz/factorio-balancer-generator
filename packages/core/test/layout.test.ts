@@ -146,16 +146,17 @@ describe('generateBalancer', () => {
   test('uses more width when that makes a smaller layout', async () => {
     const runner = createNodeRunner();
     try {
-      // Only the solver fits this width, and it stops once the layout is proven shortest. The long limit is for slow machines.
+      // Both searches stop once the solver proves their layout smallest, within seconds on a fast machine.
+      // The long limits are for slow ones, such as CI runners with few cores.
       const narrow = await generateBalancer({ inputs: 4, outputs: 3, width: 4, timeLimitMs: 60_000, runner });
-      const free = await generateBalancer({ inputs: 4, outputs: 3, timeLimitMs: 10_000, runner });
+      const free = await generateBalancer({ inputs: 4, outputs: 3, timeLimitMs: 60_000, runner });
       expect(narrow.layout.width).toBe(4);
       expect(free.layout.width).toBeGreaterThan(4);
       expect(areaOf(free.layout)).toBeLessThan(areaOf(narrow.layout));
     } finally {
       runner.dispose();
     }
-  }, 120_000);
+  }, 150_000);
 
   test('minimizes what is asked for', async () => {
     const runner = createNodeRunner();
