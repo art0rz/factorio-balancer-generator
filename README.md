@@ -2,7 +2,9 @@
 
 Generates belt balancers for Factorio 2.x as blueprint strings, for any number of inputs and outputs. It is a web page, a command-line tool and a TypeScript library.
 
-Needs Node 22.18 or later and pnpm.
+**Try it: https://art0rz.github.io/factorio-balancer-generator/**
+
+To build and run it yourself, you need Node 22.18 or later and pnpm.
 
 ```bash
 pnpm install && pnpm build
@@ -25,6 +27,8 @@ Every layout is checked before it is returned: the splitter network is rebuilt f
 See [docs/design.md](docs/design.md) for how the generator works.
 
 ## Web page
+
+The page is online at https://art0rz.github.io/factorio-balancer-generator/. To run it locally:
 
 ```bash
 pnpm dev
