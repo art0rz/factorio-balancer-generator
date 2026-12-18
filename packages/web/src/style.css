@@ -467,6 +467,53 @@ progress::-moz-progress-bar {
 #progress-chart .crosshair {
   stroke: var(--muted);
 }
+#progress-chart svg {
+  cursor: pointer;
+}
+#progress-chart .picked {
+  stroke: var(--accent);
+  stroke-dasharray: 3 3;
+}
+#progress-chart .dot.hover {
+  fill: var(--muted);
+}
+#progress-chart tr[aria-current] td {
+  color: var(--title);
+  font-weight: 600;
+}
+#progress-chart .hint {
+  margin: 0.25rem 0 0.5rem;
+}
+button.link {
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+button.link:hover {
+  background: none;
+}
+.snapshot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.375rem 0.375rem 0.375rem 0.875rem;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.snapshot[hidden] {
+  display: none;
+}
+.snapshot button {
+  height: 2.25rem;
+}
 #progress-chart .dot {
   fill: var(--accent);
   stroke: var(--panel);

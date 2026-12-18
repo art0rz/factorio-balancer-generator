@@ -143,6 +143,11 @@
         </div>
       </header>
 
+      <p id="snapshot" class="snapshot" role="status" hidden>
+        <span></span>
+        <button id="show-newest" type="button">Show the best</button>
+      </p>
+
       <section id="result" aria-label="Result" hidden>
         <div class="blueprint">
           <input id="blueprint" readonly spellcheck="false" aria-label="Blueprint string" />
@@ -187,6 +192,7 @@
           <summary><strong>Search progress</strong> <span class="story"></span></summary>
           <figure id="progress-chart" aria-label="The best layout over the time searched">
             <svg aria-hidden="true"></svg>
+            <p class="hint">Click the chart, or a time in the table, to see the layout found then.</p>
             <details>
               <summary>As a table</summary>
               <table>

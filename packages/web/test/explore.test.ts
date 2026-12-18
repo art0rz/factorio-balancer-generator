@@ -4,7 +4,7 @@ import { allOn, analyse, describeFlow, flowOf, highlightOf, type Switches } from
 import { arrange } from '../src/arrange.ts';
 import { MARGIN, movingPoint, prepareDrawing, targetAt } from '../src/drawing.ts';
 import { Explorer } from '../src/explorer.ts';
-import { stepPath, timeFraction, timeTicks, valueRange } from '../src/progress-chart.ts';
+import { addImprovement, pickPoint, stepPath, timeFraction, timeTicks, valueRange } from '../src/progress-chart.ts';
 
 const entity = (kind: Entity['kind'], x: number, y: number, direction: Entity['direction']): Entity => ({ kind, x, y, direction });
 /** Two belts into one splitter. Its eastern half goes straight down, its western half through a tunnel. */
@@ -215,5 +215,27 @@ describe('the search progress chart', () => {
     expect(timeTicks(30)).toEqual([1, 10]);
     expect(timeTicks(5)).toEqual([1]);
     expect(timeTicks(300)).toEqual([1, 10]);
+  });
+});
+
+describe('progress points', () => {
+  test('a layout with the same value takes the place of the last point', () => {
+    const points: { seconds: number; value: number }[] = [];
+    expect(addImprovement(points, 0.5, 60)).toBe(0);
+    expect(addImprovement(points, 1.5, 48)).toBe(1);
+    expect(addImprovement(points, 2.5, 48)).toBe(1);
+    expect(addImprovement(points, 3, 40)).toBe(2);
+    expect(points).toEqual([
+      { seconds: 0.5, value: 60 },
+      { seconds: 1.5, value: 48 },
+      { seconds: 3, value: 40 },
+    ]);
+  });
+
+  test('picking the newest point follows the search', () => {
+    expect(pickPoint(0, 3)).toBe(0);
+    expect(pickPoint(1, 3)).toBe(1);
+    expect(pickPoint(2, 3)).toBeNull();
+    expect(pickPoint(0, 1)).toBeNull();
   });
 });

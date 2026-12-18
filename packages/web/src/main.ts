@@ -48,7 +48,8 @@ const editor = element<HTMLAnchorElement>('editor');
 const explorer = new Explorer();
 const viewer = new Viewer(element('viewport'), element('sheet'), element<HTMLCanvasElement>('canvas'), explorer);
 const networkView = new NetworkView(element('network'), explorer);
-const chart = new ProgressChart(element('progress-panel'));
+const chart = new ProgressChart(element('progress-panel'), (index) => void showSnapshot(index));
+const snapshotNotice = element('snapshot');
 const moving = element<HTMLInputElement>('moving');
 let showingNetwork = false;
 /** Tiles per second that belts of each tier move. */
@@ -82,6 +83,21 @@ function encode(balancer: Balancer): Promise<string> {
 
 /** The search that is going on, if any. */
 let search: AbortController | null = null;
+
+/** A layout the search found, kept for each point of the progress chart. */
+interface Snapshot {
+  balancer: Balancer;
+  /** When the chart's point began, in seconds into the search. */
+  seconds: number;
+}
+/** The layouts of the last search, by point of the progress chart. A new search makes a new list. */
+let snapshots: Snapshot[] = [];
+/** The newest layout with its blueprint ready, which the page shows unless an older one is picked. */
+let newest: Balancer | null = null;
+/** The picked point of the progress chart, or null to follow the newest layout. */
+let picked: number | null = null;
+/** Blueprint strings already made, because large ones take a while. */
+const blueprints = new WeakMap<Balancer, string>();
 let clock: ReturnType<typeof setInterval> | undefined;
 
 function fillForm(request: Request): void {
@@ -132,12 +148,19 @@ async function generate(request: Request): Promise<void> {
   clearResult(request);
   status.textContent = 'Making a first layout';
   chart.start(request.minimize, request.seconds);
+  snapshots = [];
+  newest = null;
+  picked = null;
+  snapshotNotice.hidden = true;
   const started = performance.now();
   const elapsed = () => (performance.now() - started) / 1000;
   const stopClock = startClock(request.seconds, (seconds) => chart.tick(seconds));
   let best: Balancer | null = null;
   const feed = new Feed(encode, (balancer: Balancer, text: string) => {
-    if (search === controller) show(balancer, text);
+    blueprints.set(balancer, text);
+    if (search !== controller) return;
+    newest = balancer;
+    if (picked === null) show(balancer, text);
   });
   let outcome: string;
   try {
@@ -160,7 +183,9 @@ async function generate(request: Request): Promise<void> {
         chart.setFloor(progress.minimumArea);
         if (!progress.best || progress.best === best) return;
         best = progress.best;
-        chart.add(elapsed(), mainMeasure(best.layout, request.minimize));
+        const seconds = elapsed();
+        const index = chart.add(seconds, mainMeasure(best.layout, request.minimize));
+        snapshots[index] = { balancer: best, seconds: snapshots[index]?.seconds ?? seconds };
         status.textContent = 'Looking for a better layout';
         feed.push(best);
       },
@@ -184,6 +209,32 @@ async function generate(request: Request): Promise<void> {
   if (search !== controller) return;
   search = null;
   status.textContent = outcome;
+}
+
+/** Shows the layout of a point of the progress chart, or with null, the newest layout again. */
+async function showSnapshot(index: number | null): Promise<void> {
+  picked = index;
+  const list = snapshots;
+  const snapshot = index === null ? null : list[index];
+  snapshotNotice.hidden = !snapshot;
+  if (snapshot)
+    snapshotNotice.querySelector('span')!.textContent = `An earlier layout, found ${snapshot.seconds.toFixed(1)} s into the search.`;
+  const balancer = snapshot?.balancer ?? newest;
+  // Without one, the newest layout shows as soon as its blueprint is ready.
+  if (!balancer) return;
+  let text = blueprints.get(balancer);
+  if (text === undefined) {
+    try {
+      text = await encode(balancer);
+    } catch (error) {
+      status.textContent = explain(error);
+      return;
+    }
+    blueprints.set(balancer, text);
+  }
+  // Something else was picked meanwhile, or a new search began.
+  if (picked !== index || snapshots !== list) return;
+  show(balancer, text);
 }
 
 function explain(error: unknown): string {
@@ -314,6 +365,7 @@ for (const button of form.querySelectorAll<HTMLButtonElement>('[data-step]')) {
   });
 }
 element('stop').addEventListener('click', () => search?.abort());
+element('show-newest').addEventListener('click', () => chart.pick(null));
 const about = element<HTMLDialogElement>('about');
 element('about-open').addEventListener('click', () => about.showModal());
 // Clicking the dimmed page around the dialog closes it too.

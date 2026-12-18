@@ -31,6 +31,18 @@ const PLOT = { left: 44, right: 12, top: 18, bottom: 18 };
  */
 const EVEN_SECONDS = 0.25;
 
+/**
+ * Adds a better layout to `points`, and returns the point it belongs to. One with the same value
+ * as the last point belongs to that point: it only won on a tie-break, and takes its place.
+ */
+export function addImprovement(points: Improvement[], seconds: number, value: number): number {
+  if (points[points.length - 1]?.value !== value) points.push({ seconds, value });
+  return points.length - 1;
+}
+
+/** The point to show, where null means the newest, so that the view keeps following the search. */
+export const pickPoint = (index: number, count: number): number | null => (index >= count - 1 ? null : index);
+
 export const formatValue = (value: number, minimize: Minimize) => `${value} ${UNITS[minimize][value === 1 ? 0 : 1]}`;
 
 /**
@@ -70,7 +82,8 @@ export function valueRange(points: Improvement[], floor: number): { low: number;
 
 /**
  * How the best layout got better during the search, and for the smallest area, below what the
- * solver ruled out everything.
+ * solver ruled out everything. Clicking a point, or its time in the table, picks the layout found
+ * then.
  */
 export class ProgressChart {
   /** Holds the plot, the words and the table; hidden until there is a layout. */
@@ -85,9 +98,13 @@ export class ProgressChart {
   private limit = 1;
   /** The improvement the pointer is nearest to. */
   private pointed: number | null = null;
+  /** The improvement whose layout is shown, or null for the newest. */
+  private picked: number | null = null;
+  private readonly onPick: (index: number | null) => void;
 
-  constructor(panel: HTMLElement) {
+  constructor(panel: HTMLElement, onPick: (index: number | null) => void) {
     this.panel = panel;
+    this.onPick = onPick;
     this.svg = panel.querySelector('svg')!;
     this.caption = panel.querySelector('.story')!;
     this.table = panel.querySelector('tbody')!;
@@ -97,6 +114,19 @@ export class ProgressChart {
       this.pointed = null;
       this.render();
     });
+    this.svg.addEventListener('click', (event) => {
+      this.point(event.offsetX);
+      if (this.pointed !== null) this.pick(this.pointed);
+    });
+  }
+
+  /** Shows the layout of an improvement; the newest one follows the search again. */
+  pick(index: number | null): void {
+    const picked = index === null ? null : pickPoint(index, this.points.length);
+    if (picked === this.picked) return;
+    this.picked = picked;
+    this.render();
+    this.onPick(picked);
   }
 
   start(minimize: Minimize, limitSeconds: number): void {
@@ -106,19 +136,28 @@ export class ProgressChart {
     this.end = 0;
     this.limit = limitSeconds;
     this.pointed = null;
+    this.picked = null;
     this.panel.hidden = true;
     this.table.replaceChildren();
   }
 
-  add(seconds: number, value: number): void {
-    const last = this.points[this.points.length - 1];
-    if (last?.value === value) return;
-    this.points.push({ seconds, value });
-    const row = this.table.insertRow();
-    row.insertCell().textContent = `${seconds.toFixed(1)} s`;
-    row.insertCell().textContent = formatValue(value, this.minimize);
-    this.panel.hidden = false;
+  /** Adds a better layout, and returns which point it belongs to. */
+  add(seconds: number, value: number): number {
+    const count = this.points.length;
+    const index = addImprovement(this.points, seconds, value);
+    if (this.points.length > count) {
+      const row = this.table.insertRow();
+      const time = document.createElement('button');
+      time.type = 'button';
+      time.className = 'link';
+      time.textContent = `${seconds.toFixed(1)} s`;
+      time.addEventListener('click', () => this.pick(index));
+      row.insertCell().append(time);
+      row.insertCell().textContent = formatValue(value, this.minimize);
+      this.panel.hidden = false;
+    }
     this.tick(seconds);
+    return index;
   }
 
   /** Only the smallest-area goal has one: no layout of these splitters has fewer tiles. */
@@ -223,14 +262,29 @@ export class ProgressChart {
     }
     add('path', { class: 'area', d: `${stepPath(points, this.end, x, y)}V${bottom}H${x(first.seconds)}Z` });
     add('path', { class: 'line', d: stepPath(points, this.end, x, y) });
-    const marked = this.pointed ?? points.length - 1;
+    const shown = this.picked ?? points.length - 1;
+    if (this.picked !== null) {
+      // The layout on show, while a newer one exists.
+      const point = points[shown];
+      add('line', { class: 'picked', x1: x(point.seconds), x2: x(point.seconds), y1: PLOT.top, y2: bottom });
+      add('circle', { class: 'dot', cx: x(point.seconds), cy: y(point.value), r: 4 });
+    }
+    const marked = this.pointed ?? shown;
     const { seconds, value } = points[marked];
     if (this.pointed !== null) add('line', { class: 'crosshair', x1: x(seconds), x2: x(seconds), y1: PLOT.top, y2: bottom });
-    add('circle', { class: 'dot', cx: x(seconds), cy: y(value), r: 4 });
+    add('circle', { class: this.pointed !== null && this.pointed !== shown ? 'dot hover' : 'dot', cx: x(seconds), cy: y(value), r: 4 });
     const readout = add('text', { class: 'readout', x: width - PLOT.right, y: 6, 'text-anchor': 'end' });
     const strong = document.createElementNS(SVG, 'tspan');
     strong.textContent = formatValue(value, minimize);
-    readout.append(strong, ` ${this.pointed === null ? 'now' : `at ${seconds.toFixed(1)} s`}`);
+    const when = marked === points.length - 1 && this.picked === null && this.pointed === null ? 'now' : `at ${seconds.toFixed(1)} s`;
+    const action =
+      this.pointed === null || this.pointed === shown
+        ? ''
+        : this.pointed === points.length - 1
+          ? ', click for the newest'
+          : ', click to show';
+    readout.append(strong, ` ${when}${action}`);
     svg.replaceChildren(...parts);
+    for (const [i, row] of [...this.table.rows].entries()) row.toggleAttribute('aria-current', i === shown);
   }
 }
