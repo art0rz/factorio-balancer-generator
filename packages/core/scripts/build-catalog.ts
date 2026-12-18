@@ -8,7 +8,7 @@ import { writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker } from 'node:worker_threads';
 import { CATALOG } from '../src/catalog.generated.ts';
-import type { Guarantee } from '../src/flow.ts';
+import { type Guarantee, implies } from '../src/flow.ts';
 import { type NetworkPlan, planNetwork, splitterCount } from '../src/plan.ts';
 import { createRng } from '../src/random.ts';
 import { synthesizeNetwork } from '../src/synthesize.ts';
@@ -46,7 +46,7 @@ if (isMainThread) {
   const seconds = Number(process.argv.find((arg) => /^\d/.test(arg)) ?? 60);
   const tasks: Task[] = [];
   for (const evenInputs of [false, true]) {
-    for (const guarantee of ['balanced', 'throughput-unlimited'] as const) {
+    for (const guarantee of ['balanced', 'throughput-unlimited', 'even-outputs'] as const) {
       for (let inputs = MAX_SIZE; inputs >= 1; inputs--) {
         for (let outputs = MAX_SIZE; outputs >= 1; outputs--)
           if (inputs + outputs > 2) tasks.push({ inputs, outputs, guarantee, evenInputs, seconds });
@@ -75,10 +75,10 @@ if (isMainThread) {
       await worker.terminate();
     }),
   );
-  // A throughput-unlimited network is balanced too, and one with even inputs also does without.
-  // Either is sometimes smaller.
+  // A network that meets a stronger guarantee meets the weaker ones too, and one with even inputs
+  // also does without. Either is sometimes smaller.
   const satisfies = (plan: NetworkPlan, task: Task) =>
-    (plan.guarantee === task.guarantee || plan.guarantee === 'throughput-unlimited') && (!task.evenInputs || plan.evenInputs === true);
+    implies(plan.guarantee, task.guarantee) && (!task.evenInputs || plan.evenInputs === true);
   const found = [...plans.values()];
   for (const task of tasks) {
     const candidates = found.filter((plan) => plan.inputs === task.inputs && plan.outputs === task.outputs && satisfies(plan, task));

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { CATALOG } from '../src/catalog.generated.ts';
+import type { Guarantee } from '../src/flow.ts';
 import { ChannelRouter } from '../src/layout/channels.ts';
 import { checkLayout } from '../src/layout/job.ts';
 import { Measurer } from '../src/layout/measurer.ts';
@@ -10,7 +11,7 @@ import { buildNetwork, buildUniversalNetwork, connectInSeries, type Network, rev
 import { networkFromPlan } from '../src/plan.ts';
 import { createRng } from '../src/random.ts';
 
-const describeNetwork = (network: Network, guarantee: 'balanced' | 'throughput-unlimited') => ({
+const describeNetwork = (network: Network, guarantee: Guarantee) => ({
   inputs: network.inputs.length,
   outputs: network.outputs.length,
   splitters: network.splitters.length,

@@ -1,5 +1,5 @@
 export { type Blueprint, type BlueprintEntity, decodeBlueprint, encodeBlueprint, toBlueprint } from './blueprint.ts';
-export { type Guarantee, meetsGuarantee, steadyState } from './flow.ts';
+export { GUARANTEES, type Guarantee, meetsGuarantee, steadyState } from './flow.ts';
 export { type Balancer, balancerName, type GenerateOptions, type GenerateProgress, generateBalancer, NoBalancerError } from './generate.ts';
 export type { LayoutJob, LayoutJobResult } from './layout/job.ts';
 export {

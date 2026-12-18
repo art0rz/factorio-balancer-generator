@@ -6,12 +6,21 @@ import { type Network, NONE, reverseNetwork } from './network.ts';
 import { createRng, type Rng } from './random.ts';
 
 /**
- * - `balanced`: with every output open, all outputs get the same flow and no input is held back
- *   until the outputs are full.
+ * From weakest to strongest:
+ * - `even-outputs`: with every output open, all outputs get the same flow. With every input full,
+ *   that is a full belt each; with some inputs empty, it can be less than they supply.
+ * - `balanced`: also, no input is held back until the outputs are full.
  * - `throughput-unlimited`: also, total flow is always as high as the open inputs and outputs allow,
  *   whichever belts are blocked.
  */
-export type Guarantee = 'balanced' | 'throughput-unlimited';
+export const GUARANTEES = ['even-outputs', 'balanced', 'throughput-unlimited'] as const;
+export type Guarantee = (typeof GUARANTEES)[number];
+
+/** Whether a network that meets `stronger` also meets `weaker`. */
+export const implies = (stronger: Guarantee, weaker: Guarantee) => GUARANTEES.indexOf(stronger) >= GUARANTEES.indexOf(weaker);
+
+/** What draws evenly from every input means for a guarantee, with every belt turned around. */
+export const reversedGuarantee = (guarantee: Guarantee): Guarantee => (guarantee === 'even-outputs' ? 'even-outputs' : 'balanced');
 
 /**
  * What a network must do: meet its guarantee and, with `evenInputs`, also draw the same from every
@@ -87,6 +96,25 @@ class Simulation {
       if (change <= SETTLED) return false;
     }
     return false;
+  }
+
+  /** Whether all outputs, which must be fully open, get the same flow once nothing changes any more. */
+  hasEvenOutputs(): boolean {
+    const { offer, outputs } = this;
+    this.reset();
+    for (let round = 0; this.step() > SETTLED; round++) if (round >= MAX_ROUNDS) return false;
+    let least = Infinity;
+    let most = -Infinity;
+    for (let i = 0; i < outputs.length; i++) {
+      least = Math.min(least, offer[outputs[i]]);
+      most = Math.max(most, offer[outputs[i]]);
+    }
+    return most - least < TOLERANCE;
+  }
+
+  /** The balance part of a guarantee, for the current supply with every output open. */
+  isEven(guarantee: Guarantee): boolean {
+    return guarantee === 'even-outputs' ? this.hasEvenOutputs() : this.isBalanced();
   }
 
   /** Whether the total flow is as high as the supply and demand allow. */
@@ -194,8 +222,8 @@ function passesRandomLoads(simulation: Simulation, guarantee: Guarantee, rng: Rn
   for (let i = 0; i < samples; i++) {
     setRandom(supply, rng);
     demand.fill(1);
-    if (!simulation.isBalanced()) return false;
-    if (guarantee === 'balanced') continue;
+    if (!simulation.isEven(guarantee)) return false;
+    if (guarantee !== 'throughput-unlimited') continue;
     setRandom(demand, rng);
     if (!simulation.hasFullThroughput()) return false;
   }
@@ -210,7 +238,7 @@ const MAX_COMBINATIONS = 2 ** 16;
  * alone miss faults that only a few combinations expose.
  */
 export function canTestEveryCombination(inputs: number, outputs: number, guarantee: Guarantee): boolean {
-  return 2 ** (guarantee === 'balanced' ? inputs : inputs + outputs) <= MAX_COMBINATIONS;
+  return 2 ** (guarantee === 'throughput-unlimited' ? inputs + outputs : inputs) <= MAX_COMBINATIONS;
 }
 
 /**
@@ -218,8 +246,8 @@ export function canTestEveryCombination(inputs: number, outputs: number, guarant
  * Splitters treat their inputs as they treat their outputs, so this is balance with every belt
  * turned around.
  */
-export function drawsEvenly(network: Network, seed = 1): boolean {
-  return meetsGuarantee(reverseNetwork(network), 'balanced', seed);
+export function drawsEvenly(network: Network, seed = 1, guarantee: Guarantee = 'balanced'): boolean {
+  return meetsGuarantee(reverseNetwork(network), reversedGuarantee(guarantee), seed);
 }
 
 /**
@@ -228,7 +256,7 @@ export function drawsEvenly(network: Network, seed = 1): boolean {
  */
 export function meetsGuarantee(network: Network, requirement: Requirement, seed = 1): boolean {
   const guarantee = guaranteeOf(requirement);
-  if (needsEvenInputs(requirement) && !drawsEvenly(network, seed)) return false;
+  if (needsEvenInputs(requirement) && !drawsEvenly(network, seed, guarantee)) return false;
   const rng = createRng(seed);
   const inputs = network.inputs.length;
   const outputs = network.outputs.length;
@@ -241,10 +269,10 @@ export function meetsGuarantee(network: Network, requirement: Requirement, seed 
     demand.fill(1);
     for (let on = 1; on < 2 ** inputs; on++) {
       setSwitches(supply, on);
-      if (!simulation.isBalanced()) return false;
+      if (!simulation.isEven(guarantee)) return false;
     }
   }
-  if (guarantee === 'balanced') return true;
+  if (guarantee !== 'throughput-unlimited') return true;
   if (!canTestEveryCombination(inputs, outputs, guarantee)) return passesRandomLoads(simulation, guarantee, rng, 2000);
   for (let on = 1; on < 2 ** inputs; on++) {
     setSwitches(supply, on);

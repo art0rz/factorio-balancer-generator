@@ -201,7 +201,8 @@ function clearResult({ inputs, outputs, tier }: Request): void {
 function show(balancer: Balancer, text: string): void {
   const { layout, tier } = balancer;
   const size = `${layout.width} wide × ${layout.length} long`;
-  element('size').textContent = size;
+  const warning = balancer.guarantee === 'even-outputs' ? '. Even outputs only: slower when some inputs are empty' : '';
+  element('size').textContent = size + warning;
   blueprint.value = text;
   const link = editorLink(text, tier);
   editor.hidden = !link;

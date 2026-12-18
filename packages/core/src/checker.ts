@@ -5,7 +5,15 @@
 
 import { CHECKER } from './assembly.generated.ts';
 import { loadAssembly } from './assembly.ts';
-import { canTestEveryCombination, type Guarantee, guaranteeOf, needsEvenInputs, type Requirement, setRandom } from './flow.ts';
+import {
+  canTestEveryCombination,
+  type Guarantee,
+  guaranteeOf,
+  needsEvenInputs,
+  type Requirement,
+  reversedGuarantee,
+  setRandom,
+} from './flow.ts';
 import { type Network, NONE, reverseNetwork } from './network.ts';
 import { createRng, type Rng } from './random.ts';
 
@@ -17,17 +25,24 @@ interface Exports {
   inputsAt(): number;
   outputsAt(): number;
   loadsAt(): number;
-  testLoads(count: number, throughput: boolean): number;
-  testSwitches(throughput: boolean): number;
+  testLoads(count: number, mode: number): number;
+  testSwitches(mode: number): number;
 }
 
 /** Belt capacities under which a network does not do what it should. */
 export interface Fault {
   supply: Float64Array;
   demand: Float64Array;
-  /** `input-balance` is a load of the network with every belt turned around, see `drawsEvenly`. */
-  broken: 'balance' | 'throughput' | 'input-balance';
+  broken: Check;
+  /** A load of the network with every belt turned around, see `drawsEvenly`. */
+  reversed: boolean;
 }
+
+/** What a load tests, as numbered in assembly/checker.ts. */
+type Check = 'balance' | 'throughput' | 'even-outputs';
+const MODES: Record<Check, number> = { balance: 0, throughput: 1, 'even-outputs': 2 };
+/** How the balance part of a guarantee is tested. */
+const balanceCheck = (guarantee: Guarantee): Check => (guarantee === 'even-outputs' ? 'even-outputs' : 'balance');
 
 /** Loads tested at the same time, and the most that fit in one call. */
 const LANES = 8;
@@ -71,25 +86,29 @@ class LoadedNetwork {
   }
 
   /** Returns one of the first `count` loads that goes wrong. */
-  testLoads(count: number, broken: 'balance' | 'throughput'): Fault | null {
-    const load = this.wasm.testLoads(count, broken === 'throughput');
-    return load < 0 ? null : { supply: this.supply(load).slice(), demand: this.demand(load).slice(), broken };
+  testLoads(count: number, broken: Check): Fault | null {
+    const load = this.wasm.testLoads(count, MODES[broken]);
+    return load < 0 ? null : { supply: this.supply(load).slice(), demand: this.demand(load).slice(), broken, reversed: false };
   }
 
   /** Tests every on/off combination, with all outputs open when testing the balance. */
-  testSwitches(broken: 'balance' | 'throughput'): Fault | null {
-    const combination = this.wasm.testSwitches(broken === 'throughput');
+  testSwitches(broken: Check): Fault | null {
+    const combination = this.wasm.testSwitches(MODES[broken]);
     if (combination < 0) return null;
     const bits = Float64Array.from({ length: this.size }, (_, i) =>
-      i >= this.inputs && broken === 'balance' ? 1 : (combination >> i) & 1,
+      i >= this.inputs && broken !== 'throughput' ? 1 : (combination >> i) & 1,
     );
-    return { supply: bits.slice(0, this.inputs), demand: bits.slice(this.inputs), broken };
+    return { supply: bits.slice(0, this.inputs), demand: bits.slice(this.inputs), broken, reversed: false };
   }
 
   /** Tests the full load, then random ones. Bad networks often fail early, so it starts with few. */
   testRandomLoads(guarantee: Guarantee, rng: Rng, samples: number): Fault | null {
+    const balance = balanceCheck(guarantee);
     this.supply(0).fill(1);
     this.demand(0).fill(1);
+    // The full load must always be balanced; below, it is tested with the others.
+    const full = balance === 'balance' ? null : this.testLoads(1, 'balance');
+    if (full) return full;
     let count = 1;
     let most = LANES;
     for (let left = samples; left > 0 || count > 0; count = 0, most = MAX_LOADS) {
@@ -100,7 +119,7 @@ class LoadedNetwork {
       const fault = guarantee === 'throughput-unlimited' ? this.testLoads(count, 'throughput') : null;
       if (fault) return fault;
       for (let load = 0; load < count; load++) this.demand(load).fill(1);
-      const imbalance = this.testLoads(count, 'balance');
+      const imbalance = this.testLoads(count, balance);
       if (imbalance) return imbalance;
     }
     return null;
@@ -109,9 +128,10 @@ class LoadedNetwork {
 
 /** Whether a network fails under any of these loads, which made similar networks fail. */
 export function hasFault(network: Network, faults: readonly Fault[]): boolean {
-  const failsAny = (network: Network, broken: 'balance' | 'throughput', relevant: Fault[]) => {
+  const failsAny = (reversed: boolean, broken: Check) => {
+    const relevant = faults.filter((fault) => fault.reversed === reversed && fault.broken === broken);
     if (relevant.length === 0) return false;
-    const loaded = new LoadedNetwork(network);
+    const loaded = new LoadedNetwork(reversed ? reverseNetwork(network) : network);
     for (let first = 0; first < relevant.length; first += MAX_LOADS) {
       const batch = relevant.slice(first, first + MAX_LOADS);
       batch.forEach(({ supply, demand }, load) => {
@@ -122,26 +142,25 @@ export function hasFault(network: Network, faults: readonly Fault[]): boolean {
     }
     return false;
   };
-  const of = (broken: Fault['broken']) => faults.filter((fault) => fault.broken === broken);
-  return (
-    failsAny(network, 'balance', of('balance')) ||
-    failsAny(network, 'throughput', of('throughput')) ||
-    failsAny(reverseNetwork(network), 'balance', of('input-balance'))
-  );
+  return [false, true].some((reversed) => (Object.keys(MODES) as Check[]).some((broken) => failsAny(reversed, broken)));
 }
 
 /** Cheap test for rejecting bad candidates: full load, then random loads. */
 export function passesQuickCheck(network: Network, requirement: Requirement, rng: Rng, samples: number): boolean {
-  if (new LoadedNetwork(network).testRandomLoads(guaranteeOf(requirement), rng, samples)) return false;
-  return !needsEvenInputs(requirement) || !new LoadedNetwork(reverseNetwork(network)).testRandomLoads('balanced', rng, samples);
+  const guarantee = guaranteeOf(requirement);
+  if (new LoadedNetwork(network).testRandomLoads(guarantee, rng, samples)) return false;
+  return (
+    !needsEvenInputs(requirement) || !new LoadedNetwork(reverseNetwork(network)).testRandomLoads(reversedGuarantee(guarantee), rng, samples)
+  );
 }
 
 /** Like `meetsGuarantee`, but much faster. Returns a load that goes wrong, or null if there is none. */
 export function findFault(network: Network, requirement: Requirement, seed = 1): Fault | null {
-  const fault = findGuaranteeFault(network, guaranteeOf(requirement), seed);
+  const guarantee = guaranteeOf(requirement);
+  const fault = findGuaranteeFault(network, guarantee, seed);
   if (fault || !needsEvenInputs(requirement)) return fault;
-  const reversed = findGuaranteeFault(reverseNetwork(network), 'balanced', seed);
-  return reversed && { ...reversed, broken: 'input-balance' };
+  const reversed = findGuaranteeFault(reverseNetwork(network), reversedGuarantee(guarantee), seed);
+  return reversed && { ...reversed, reversed: true };
 }
 
 function findGuaranteeFault(network: Network, guarantee: Guarantee, seed: number): Fault | null {
@@ -150,8 +169,9 @@ function findGuaranteeFault(network: Network, guarantee: Guarantee, seed: number
   const loaded = new LoadedNetwork(network);
   const canTestEveryInput = canTestEveryCombination(inputs.length, outputs.length, 'balanced');
   const fault =
-    loaded.testRandomLoads(guarantee, rng, canTestEveryInput ? 200 : 2200) ?? (canTestEveryInput ? loaded.testSwitches('balance') : null);
-  if (fault || guarantee === 'balanced') return fault;
+    loaded.testRandomLoads(guarantee, rng, canTestEveryInput ? 200 : 2200) ??
+    (canTestEveryInput ? loaded.testSwitches(balanceCheck(guarantee)) : null);
+  if (fault || guarantee !== 'throughput-unlimited') return fault;
   return canTestEveryCombination(inputs.length, outputs.length, guarantee)
     ? loaded.testSwitches('throughput')
     : loaded.testRandomLoads(guarantee, rng, 2000);

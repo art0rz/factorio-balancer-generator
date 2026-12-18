@@ -34,7 +34,7 @@ export function synthesizeNetwork(inputs: number, outputs: number, requirement: 
 
   let best: Network | null = null;
   for (let attempt = 0; attempt < attempts && !(best && performance.now() > end); attempt++) {
-    const construction: Construction = guarantee === 'balanced' && attempt % 2 === 0 ? 'butterfly' : 'benes';
+    const construction: Construction = guarantee !== 'throughput-unlimited' && attempt % 2 === 0 ? 'butterfly' : 'benes';
     const shape = shapes[Math.floor(attempt / 2) % shapes.length];
     const network = buildCandidate(inputs, outputs, shape, construction, rng);
     if (!network || !passesQuickCheck(network, requirement, rng, 30) || findFault(network, requirement)) continue;

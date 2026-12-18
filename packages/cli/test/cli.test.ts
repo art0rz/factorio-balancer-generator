@@ -48,6 +48,13 @@ test('puts the belts in groups', async () => {
     expect(columns.map((column: number) => column - columns[0])).toEqual([0, 1, 3, 4]);
 }, 60_000);
 
+test('warns that even outputs only can be slower', async () => {
+  const { stderr } = await run('5', '3', '--even-outputs-only', '-l', '3');
+  expect(stderr).toContain('5→3 balancer (even outputs only)');
+  expect(stderr).toContain('Warning');
+  expect((await run('5', '3', '--even-outputs-only', '-u')).stderr).toContain('cannot be used with');
+}, 60_000);
+
 test('explains bad input', async () => {
   expect(await run('1', '1')).toMatchObject({ code: 1, stdout: '', stderr: 'error: A single belt needs no balancer\n' });
   expect((await run('4', 'x')).stderr).toContain('whole number');

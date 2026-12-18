@@ -45,7 +45,7 @@ export function parseRequest(query: string): Request {
     inputs: wholeNumber(params.get('in')) ?? DEFAULT_REQUEST.inputs,
     outputs: wholeNumber(params.get('out')) ?? DEFAULT_REQUEST.outputs,
     tier: tier !== null && Object.hasOwn(TIERS, tier) ? (tier as Tier) : DEFAULT_REQUEST.tier,
-    guarantee: params.has('unlimited') ? 'throughput-unlimited' : 'balanced',
+    guarantee: params.has('unlimited') ? 'throughput-unlimited' : params.has('limited') ? 'even-outputs' : 'balanced',
     evenInputs: params.has('even'),
     minimize: MINIMIZE.find((what) => what === params.get('min')) ?? DEFAULT_REQUEST.minimize,
     align: ALIGNMENTS.find((where) => where === params.get('align')) ?? DEFAULT_REQUEST.align,
@@ -61,6 +61,7 @@ export function formatRequest(request: Request): string {
   const params = new URLSearchParams({ in: String(request.inputs), out: String(request.outputs) });
   if (request.tier !== DEFAULT_REQUEST.tier) params.set('tier', request.tier);
   if (request.guarantee === 'throughput-unlimited') params.set('unlimited', '');
+  if (request.guarantee === 'even-outputs') params.set('limited', '');
   if (request.evenInputs) params.set('even', '');
   if (request.minimize !== DEFAULT_REQUEST.minimize) params.set('min', request.minimize);
   if (request.align !== DEFAULT_REQUEST.align) params.set('align', request.align);

@@ -10,6 +10,10 @@ const SETTLED: f64 = 1e-12;
 const TOLERANCE: f64 = 1e-6;
 const MAX_ROUNDS: i32 = 20_000;
 
+/** What `testLoads` and `testSwitches` test, besides balance (0): as `MODES` in src/checker.ts. */
+const THROUGHPUT: i32 = 1;
+const EVEN_OUTPUTS: i32 = 2;
+
 /** Loads tested side by side. As soon as one is done, the next one takes its place. */
 const LANES: i32 = 8;
 /** Bytes for one number per lane, and per pair of lanes, which one instruction handles. */
@@ -92,23 +96,25 @@ export function loadsAt(): usize {
 }
 
 /**
- * Tests the first `count` loads of the list. Returns the index of one that goes wrong, or -1. With
- * `throughput`, the total flow must be as high as possible; without it, all outputs must get the
- * same, and must be fully open.
+ * Tests the first `count` loads of the list. Returns the index of one that goes wrong, or -1.
+ * - `THROUGHPUT`: the total flow must be as high as possible.
+ * - balance (0): all outputs, which must be fully open, get the same, and no input is held back.
+ * - `EVEN_OUTPUTS`: all outputs, which must be fully open, get the same once the flow settles.
  */
-export function testLoads(count: i32, throughput: bool): i32 {
-  return test(0, count, throughput, false);
+export function testLoads(count: i32, mode: i32): i32 {
+  return test(0, count, mode, false);
 }
 
 /**
  * The same for every on/off combination of belts. The bits of the index say which inputs are on,
- * then which outputs. Without `throughput`, only the inputs are switched.
+ * then which outputs. Except for `THROUGHPUT`, only the inputs are switched.
  */
-export function testSwitches(throughput: bool): i32 {
-  return test(1, 1 << (throughput ? inputCount + outputCount : inputCount), throughput, true);
+export function testSwitches(mode: i32): i32 {
+  return test(1, 1 << (mode === THROUGHPUT ? inputCount + outputCount : inputCount), mode, true);
 }
 
-function test(first: i32, end: i32, throughput: bool, switches: bool): i32 {
+function test(first: i32, end: i32, mode: i32, switches: bool): i32 {
+  const throughput = mode === THROUGHPUT;
   memory.fill(offer, 0, <usize>(arcCount + 2) * ROW);
   memory.fill(accept, 0, <usize>(arcCount + 2) * ROW);
   memory.fill(demand, 0, <usize>outputCount * ROW);
@@ -130,6 +136,8 @@ function test(first: i32, end: i32, throughput: bool, switches: bool): i32 {
       if (load === FREE) continue;
       let isReached: bool;
       if (throughput) isReached = abs(at(total, lane) - at(expected, lane)) < TOLERANCE;
+      // Offers rise while the flow settles, so evenness is only known at the end.
+      else if (mode === EVEN_OUTPUTS) isReached = at(change, lane) <= SETTLED && at(most, lane) - at(least, lane) < TOLERANCE;
       else {
         if (at(expected, lane) - at(most, lane) < -TOLERANCE) return load;
         isReached = at(expected, lane) - at(least, lane) < TOLERANCE;

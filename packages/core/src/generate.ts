@@ -56,6 +56,12 @@ export interface Balancer {
   provenShortest: boolean;
 }
 
+const GUARANTEE_NAMES: Record<Guarantee, string | null> = {
+  'even-outputs': 'even outputs only',
+  balanced: null,
+  'throughput-unlimited': 'throughput-unlimited',
+};
+
 /** A short name, such as "4→3 balancer (throughput-unlimited, even inputs)". */
 export const balancerName = ({
   inputs,
@@ -63,7 +69,7 @@ export const balancerName = ({
   guarantee,
   evenInputs,
 }: Pick<Balancer, 'inputs' | 'outputs' | 'guarantee' | 'evenInputs'>) => {
-  const traits = [guarantee !== 'balanced' && guarantee, evenInputs && 'even inputs'].filter(Boolean);
+  const traits = [GUARANTEE_NAMES[guarantee], evenInputs && 'even inputs'].filter(Boolean);
   return `${inputs}→${outputs} balancer${traits.length > 0 ? ` (${traits.join(', ')})` : ''}`;
 };
 

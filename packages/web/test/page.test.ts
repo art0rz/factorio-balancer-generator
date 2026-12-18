@@ -22,6 +22,7 @@ describe('the address', () => {
       groups: 4,
       gap: 3,
     },
+    { ...DEFAULT_REQUEST, guarantee: 'even-outputs' },
   ])('keeps every setting', (request) => {
     expect(parseRequest(formatRequest(request))).toEqual(request);
   });

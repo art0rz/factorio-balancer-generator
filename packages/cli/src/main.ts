@@ -21,6 +21,7 @@ import { Command, InvalidArgumentError, Option } from 'commander';
 
 interface CliOptions {
   throughputUnlimited?: true;
+  evenOutputsOnly?: true;
   evenInputs?: true;
   tier: Tier;
   minimize: Minimize;
@@ -52,7 +53,12 @@ new Command('factorio-balancer')
   .description('Generates Factorio belt balancers. The result goes to standard output, progress to standard error.')
   .argument('<inputs>', 'number of input belts', wholeNumber)
   .argument('<outputs>', 'number of output belts', wholeNumber)
-  .option('-u, --throughput-unlimited', 'keep full throughput even when some belts are blocked (makes larger balancers)')
+  .addOption(
+    new Option('-u, --throughput-unlimited', 'keep full throughput even when some belts are blocked (makes larger balancers)').conflicts(
+      'evenOutputsOnly',
+    ),
+  )
+  .option('--even-outputs-only', 'only keep the outputs even: slower when some inputs are empty (makes smaller merging balancers)')
   .option('-e, --even-inputs', 'also take the same from every input when the outputs back up (makes larger balancers)')
   .addOption(new Option('-t, --tier <tier>', 'belt tier').choices(Object.keys(TIERS)).default('yellow'))
   .addOption(new Option('-m, --minimize <what>', 'what to make as small as possible').choices(MINIMIZE).default('area'))
@@ -86,7 +92,7 @@ async function run(inputs: number, outputs: number, options: CliOptions): Promis
       inputs,
       outputs,
       runner,
-      guarantee: options.throughputUnlimited ? 'throughput-unlimited' : 'balanced',
+      guarantee: options.throughputUnlimited ? 'throughput-unlimited' : options.evenOutputsOnly ? 'even-outputs' : 'balanced',
       evenInputs: options.evenInputs ?? false,
       tier: options.tier,
       minimize: options.minimize,
@@ -100,11 +106,15 @@ async function run(inputs: number, outputs: number, options: CliOptions): Promis
       ...(!options.quiet && { onProgress: createProgressPrinter() }),
     });
     if (!options.quiet) console.error(summarize(balancer, options.format !== 'text'));
+    if (!options.quiet && balancer.guarantee === 'even-outputs') console.error(EVEN_OUTPUTS_WARNING);
     console.log(format(balancer, options.format));
   } finally {
     runner.dispose();
   }
 }
+
+const EVEN_OUTPUTS_WARNING =
+  'Warning: this balancer only keeps the outputs even. When some inputs are empty, the others may not run at full speed.';
 
 function createProgressPrinter(): (progress: GenerateProgress) => void {
   let last = '';

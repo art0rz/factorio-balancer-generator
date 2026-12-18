@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { CATALOG } from '../src/catalog.generated.ts';
 import { findFault, hasFault, passesQuickCheck } from '../src/checker.ts';
-import { drawsEvenly, meetsGuarantee, steadyState } from '../src/flow.ts';
+import { drawsEvenly, GUARANTEES, implies, meetsGuarantee, steadyState } from '../src/flow.ts';
 import {
   buildNetwork,
   buildUniversalNetwork,
@@ -17,6 +17,17 @@ import { createRng } from '../src/random.ts';
 import { synthesizeNetwork } from '../src/synthesize.ts';
 
 const splitter: Network = { arcCount: 4, splitters: [{ in: [0, 1], out: [2, 3] }], inputs: [0, 1], outputs: [2, 3] };
+/** Merging 4 belts with 3 splitters in a row takes half from the last one. */
+const chain: Network = {
+  arcCount: 7,
+  splitters: [
+    { in: [0, 1], out: [4, NONE] },
+    { in: [4, 2], out: [5, NONE] },
+    { in: [5, 3], out: [6, NONE] },
+  ],
+  inputs: [0, 1, 2, 3],
+  outputs: [6],
+};
 const benes = (size: number) => buildNetwork(size, size, { construction: 'benes', width: size })!;
 const butterfly = (size: number) => buildNetwork(size, size, { construction: 'butterfly', width: size })!;
 
@@ -176,23 +187,31 @@ describe('synthesizeNetwork', () => {
   }, 60_000);
 });
 
+describe('even outputs only', () => {
+  test('keeps the outputs even, but can be slower when inputs are empty', () => {
+    const network = synthesizeNetwork(5, 3, 'even-outputs', { attempts: 8 });
+    expect(network.splitters.length).toBeLessThanOrEqual(7);
+    expect(meetsGuarantee(network, 'even-outputs')).toBe(true);
+    expect(meetsGuarantee(network, 'balanced')).toBe(false);
+    // With every input full, every output is full.
+    const full = steadyState(network, [1, 1, 1, 1, 1], [1, 1, 1])!;
+    for (const arc of network.outputs) expect(full[arc]).toBeCloseTo(1);
+  });
+
+  test('is met by every balanced network, but not by uneven ones', () => {
+    expect(meetsGuarantee(benes(4), 'even-outputs')).toBe(true);
+    expect(meetsGuarantee(buildNetwork(4, 3, { construction: 'benes', width: 4 })!, 'even-outputs')).toBe(false);
+    expect(implies('throughput-unlimited', 'even-outputs')).toBe(true);
+    expect(implies('even-outputs', 'balanced')).toBe(false);
+  });
+});
+
 describe('drawsEvenly', () => {
   test('a splitter takes the same from both inputs', () => {
     expect(drawsEvenly(splitter)).toBe(true);
   });
 
   test('is balance with every belt turned around', () => {
-    // Merging 4 belts with 3 splitters in a row takes half from the last one.
-    const chain: Network = {
-      arcCount: 7,
-      splitters: [
-        { in: [0, 1], out: [4, NONE] },
-        { in: [4, 2], out: [5, NONE] },
-        { in: [5, 3], out: [6, NONE] },
-      ],
-      inputs: [0, 1, 2, 3],
-      outputs: [6],
-    };
     expect(meetsGuarantee(chain, 'balanced')).toBe(true);
     expect(drawsEvenly(chain)).toBe(false);
     expect(meetsGuarantee(reverseNetwork(chain), 'balanced')).toBe(false);
@@ -202,12 +221,13 @@ describe('drawsEvenly', () => {
 });
 
 describe('catalog', () => {
-  test('covers every size up to 8→8 for both guarantees, with and without even inputs', () => {
-    expect(new Set(CATALOG.map((plan) => `${plan.guarantee} ${plan.evenInputs} ${plan.inputs} ${plan.outputs}`)).size).toBe(252);
+  test('covers every size up to 8→8 for every guarantee, with and without even inputs', () => {
+    expect(new Set(CATALOG.map((plan) => `${plan.guarantee} ${plan.evenInputs} ${plan.inputs} ${plan.outputs}`)).size).toBe(378);
   });
 
   test('has networks with even inputs where it says so', () => {
-    for (const plan of CATALOG.filter(({ evenInputs }) => evenInputs)) expect(drawsEvenly(networkFromPlan(plan, createRng(1)))).toBe(true);
+    for (const plan of CATALOG.filter(({ evenInputs }) => evenInputs))
+      expect(drawsEvenly(networkFromPlan(plan, createRng(1)), 1, plan.guarantee)).toBe(true);
   }, 60_000);
 
   test('has matching colour totals: every belt has one start and one end', () => {
@@ -233,10 +253,10 @@ test('a fault describes a load that the network fails under, and others do not',
   expect(hasFault(butterfly(4), [throughput])).toBe(true);
   expect(hasFault(benes(4), [throughput])).toBe(false);
   expect(findFault(benes(4), 'throughput-unlimited')).toBeNull();
-  const uneven = findFault(butterfly(4), { guarantee: 'balanced', evenInputs: true });
-  expect(uneven?.broken ?? 'none').toBe(
-    findFault(butterfly(4), 'balanced') ? 'balance' : drawsEvenly(butterfly(4)) ? 'none' : 'input-balance',
-  );
+  const uneven = findFault(chain, { guarantee: 'balanced', evenInputs: true })!;
+  expect(uneven).toMatchObject({ broken: 'balance', reversed: true });
+  expect(hasFault(chain, [uneven])).toBe(true);
+  expect(hasFault(benes(4), [uneven])).toBe(false);
 });
 
 test('the fast checker agrees with the simulation, for good and broken networks', () => {
@@ -245,7 +265,7 @@ test('the fast checker agrees with the simulation, for good and broken networks'
   for (let i = 0; i < 1500; i++) {
     const inputs = 1 + rng.int(6);
     const outputs = 1 + rng.int(6);
-    const requirement = { guarantee: rng.int(2) === 0 ? 'balanced' : 'throughput-unlimited', evenInputs: rng.int(2) === 0 } as const;
+    const requirement = { guarantee: GUARANTEES[rng.int(3)], evenInputs: rng.int(2) === 0 };
     const construction = rng.int(2) === 0 ? 'butterfly' : 'benes';
     let network: Network | null = buildNetwork(inputs, outputs, { construction, width: 8, order: rng.shuffle });
     for (let broken = rng.int(3); network && broken > 0; broken--) network = removeArc(network, rng.int(network.arcCount)) ?? network;
@@ -257,9 +277,14 @@ test('the fast checker agrees with the simulation, for good and broken networks'
     if (!fault) continue;
     expect(hasFault(network, [fault])).toBe(true);
     // The simulation must agree on this very load. A load for the inputs is one with every belt turned around.
-    const isForInputs = fault.broken === 'input-balance';
+    const isForInputs = fault.reversed;
     const [supply, demand] = isForInputs ? [fault.demand, fault.supply] : [fault.supply, fault.demand];
-    const flow = steadyState(network, [...supply], [...demand])!;
+    const flow = steadyState(network, [...supply], [...demand]);
+    // Evenness is only known once the flow settles. Both checkers count a load that never does as a fault.
+    if (!flow) {
+      expect(fault.broken).toBe('even-outputs');
+      continue;
+    }
     const ends = isForInputs ? network.inputs : network.outputs;
     const received = ends.map((arc) => flow[arc]);
     const total = (values: Iterable<number>) => [...values].reduce((sum, value) => sum + value, 0);
