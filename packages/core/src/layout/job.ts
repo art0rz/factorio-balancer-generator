@@ -1,6 +1,6 @@
 import { drawsEvenly, type Guarantee, meetsGuarantee } from '../flow.ts';
 import type { Minimize } from '../minimize.ts';
-import { type NetworkPlan, networkFromPlan, splitterCount } from '../plan.ts';
+import { type NetworkPlan, networkFromPlan, planNetwork, splitterCount } from '../plan.ts';
 import { createRng } from '../random.ts';
 import { synthesizeNetwork } from '../synthesize.ts';
 import { encodeLayout, type GridSize } from './encode.ts';
@@ -23,14 +23,26 @@ export interface SolveJob {
   timeLimitMs: number;
 }
 
-/** Makes a layout of any size without the solver, starting from a plan if there is one. */
+/** Searches for a small splitter network, and finds which of its belts are interchangeable. */
+export interface NetworkJob {
+  kind: 'network';
+  inputs: number;
+  outputs: number;
+  guarantee: Guarantee;
+  evenInputs?: boolean | undefined;
+  seed: number;
+  /** Large sizes can take longer, because a first network always gets finished. */
+  timeLimitMs: number;
+}
+
+/** Makes a layout of any size without the solver. */
 export interface RouteJob {
   kind: 'route';
   inputs: number;
   outputs: number;
   guarantee: Guarantee;
   evenInputs?: boolean | undefined;
-  plan: NetworkPlan | null;
+  plan: NetworkPlan;
   tunnelGap: number;
   minimize: Minimize;
   align?: Align | undefined;
@@ -42,10 +54,11 @@ export interface RouteJob {
 }
 
 /** Plain data, so it can be sent to a worker. */
-export type LayoutJob = SolveJob | RouteJob;
+export type LayoutJob = NetworkJob | SolveJob | RouteJob;
 
 export type LayoutJobResult =
   | { status: 'found'; layout: Layout; splitters: number }
+  | { status: 'network'; plan: NetworkPlan }
   /**
    * For the solver: no layout fits this width and has exactly this length, not counting ones with removable first or
    * last rows. For the router: it needs more width.
@@ -58,6 +71,7 @@ export type LayoutJobResult =
 /** Runs a job to the end, blocking the current thread. Workers call this. */
 export async function runLayoutJob(job: LayoutJob): Promise<LayoutJobResult> {
   try {
+    if (job.kind === 'network') return findNetwork(job);
     return job.kind === 'solve' ? await solve(job) : route(job);
   } catch (error) {
     if (error instanceof LayoutError) return { status: 'rejected', reason: error.message };
@@ -79,15 +93,17 @@ async function solve(job: SolveJob): Promise<LayoutJobResult> {
   };
 }
 
-/** Share of the time for making the network smaller; the rest is for the layout. */
-const NETWORK_TIME = 0.4;
+function findNetwork(job: NetworkJob): LayoutJobResult {
+  const { inputs, outputs, seed, timeLimitMs } = job;
+  // Finding interchangeable belts takes a little time too, so the search gets most of it.
+  const network = synthesizeNetwork(inputs, outputs, job, { seed, timeLimitMs: timeLimitMs * 0.8 });
+  return { status: 'network', plan: planNetwork(network, job, createRng(seed)) };
+}
 
 function route(job: RouteJob): LayoutJobResult {
   const { inputs, outputs, guarantee, plan, seed, timeLimitMs } = job;
   const end = performance.now() + timeLimitMs;
-  const network = plan
-    ? networkFromPlan(plan, createRng(seed))
-    : synthesizeNetwork(inputs, outputs, job, { seed, timeLimitMs: timeLimitMs * NETWORK_TIME });
+  const network = networkFromPlan(plan, createRng(seed));
   const layout = routeNetwork(network, { ...job, timeLimitMs: end - performance.now() });
   if (!layout) return { status: 'impossible' };
   const splitters = network.splitters.length;

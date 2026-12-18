@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest';
 import { decodeBlueprint, encodeBlueprint, toBlueprint } from '../src/blueprint.ts';
-import { CATALOG } from '../src/catalog.generated.ts';
 import { drawsEvenly, meetsGuarantee } from '../src/flow.ts';
 import { type Balancer, balancerName, generateBalancer, NoBalancerError } from '../src/generate.ts';
 import { checkLayout, runLayoutJob } from '../src/layout/job.ts';
@@ -10,9 +9,8 @@ import { traceLayout } from '../src/layout/trace.ts';
 import { beltCostOf, isBetter, type Minimize } from '../src/minimize.ts';
 import { createNodeRunner } from '../src/node.ts';
 import { createInlineRunner } from '../src/runner.ts';
+import { planFor } from './plans.ts';
 
-const planFor = (inputs: number, outputs: number) =>
-  CATALOG.find((plan) => plan.inputs === inputs && plan.outputs === outputs && plan.guarantee === 'balanced' && !plan.evenInputs)!;
 const entity = (kind: Entity['kind'], x: number, y: number, direction: Entity['direction']): Entity => ({ kind, x, y, direction });
 const layoutOf = (width: number, length: number, columns: number[], entities: Entity[]): Layout => ({
   width,

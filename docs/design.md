@@ -9,7 +9,7 @@ Every result is checked by code that trusts neither step: it rebuilds the networ
 
 ```
 request (inputs, outputs, guarantee, belt tier, options)
-  -> network: synthesis or the catalog -> flow check
+  -> network: synthesis in every worker, the best one wins -> flow check
   -> layout: router (always works) and SAT solver (small networks, smaller results)
   -> tidy -> trace the entities back to a network -> flow check
   -> blueprint string / text preview / JSON
@@ -56,7 +56,7 @@ Networks are built from known constructions and then shrunk:
 
 Only networks whose loads can all be tested are shrunk; larger ones keep the construction as it is. If no construction passes, the fallback is the universal network from the paper, which is proven to work [1].
 
-The smallest networks found for sizes up to 8→8 are stored in a catalog, together with which belts inside them are interchangeable. Networks with fewer groups of interchangeable belts are much easier for the solver, so the catalog prefers them.
+Every run starts with this search, in every worker at once, each from its own seed, for about a second and a half. The network with the fewest splitters wins, and the router and the solver both lay out that one. For networks of up to 40 splitters, the search also finds which belts inside are interchangeable: random rewirings among them must keep the network working. Fewer groups of interchangeable belts make the solver much faster, so among networks of the same size that decides.
 
 ## Layout
 
@@ -107,7 +107,7 @@ A layout that fails is rejected and never shown.
 
 - `packages/core`: the library, which runs in Node and browsers.
   - Networks and flow: `network`, `flow`, `checker`.
-  - Synthesis: `synthesize`, `plan` and the catalog.
+  - Synthesis: `synthesize`, `plan`.
   - Router: `layout/placement`, `layout/channels`, `layout/route`, `layout/measurer`.
   - Solver: `layout/encode`, `layout/solver`, `search`.
   - Checking: `layout/trace`, `layout/tidy`, `layout/job`.

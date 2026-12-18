@@ -28,7 +28,6 @@
   "scripts": {
     "build": "tsdown",
     "typecheck": "tsc -p .",
-    "catalog": "node scripts/build-catalog.ts",
     "assembly": "node scripts/build-assembly.ts"
   },
   "dependencies": {

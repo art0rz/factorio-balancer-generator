@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'vitest';
-import { CATALOG } from '../src/catalog.generated.ts';
 import type { Guarantee } from '../src/flow.ts';
 import { ChannelRouter } from '../src/layout/channels.ts';
 import { checkLayout } from '../src/layout/job.ts';
@@ -10,6 +9,7 @@ import { surfaceTunnels } from '../src/layout/tidy.ts';
 import { buildNetwork, buildUniversalNetwork, connectInSeries, type Network, reverseNetwork } from '../src/network.ts';
 import { networkFromPlan } from '../src/plan.ts';
 import { createRng } from '../src/random.ts';
+import { planFor, samplePlans } from './plans.ts';
 
 const describeNetwork = (network: Network, guarantee: Guarantee) => ({
   inputs: network.inputs.length,
@@ -19,8 +19,8 @@ const describeNetwork = (network: Network, guarantee: Guarantee) => ({
 });
 
 describe('routeNetwork', () => {
-  test('lays out every network in the catalog, even without time to improve', () => {
-    for (const plan of CATALOG) {
+  test('lays out networks of every guarantee, even without time to improve', () => {
+    for (const plan of samplePlans()) {
       const network = networkFromPlan(plan, createRng(1));
       const layout = routeNetwork(network, { tunnelGap: 4, seed: 1, timeLimitMs: 0 })!;
       const checked = checkLayout(layout, describeNetwork(network, plan.guarantee));
@@ -42,7 +42,7 @@ describe('routeNetwork', () => {
   test.each(['left', 'center'] as const)(
     'puts the outputs in line with the inputs: %s',
     (align) => {
-      for (const plan of CATALOG.filter(({ evenInputs }) => !evenInputs)) {
+      for (const plan of samplePlans().filter(({ evenInputs }) => !evenInputs)) {
         const network = networkFromPlan(plan, createRng(1));
         for (const timeLimitMs of [0, 20]) {
           const layout = routeNetwork(network, { tunnelGap: 4, seed: 1, timeLimitMs, align })!;
@@ -55,7 +55,7 @@ describe('routeNetwork', () => {
 
   test('puts the belts in groups', () => {
     const groups = { size: 2, gap: 1 };
-    for (const plan of CATALOG.filter(({ evenInputs, inputs, outputs }) => !evenInputs && inputs + outputs >= 6)) {
+    for (const plan of samplePlans().filter(({ evenInputs, inputs, outputs }) => !evenInputs && inputs + outputs >= 6)) {
       const network = networkFromPlan(plan, createRng(1));
       for (const align of ['none', 'center'] as const) {
         const layout = routeNetwork(network, { tunnelGap: 4, seed: 1, timeLimitMs: 10, align, groups })!;
@@ -103,13 +103,7 @@ const COMPARED: [string, Network, number, number, number][] = [
   ['wide, without loops', buildNetwork(16, 16, { construction: 'benes', width: 16 })!, 4, 2, 1],
   ['with loops, where some changes do not fit', buildUniversalNetwork(4, 3), 4, 0, 3],
   ['with long tunnels', buildUniversalNetwork(4, 4), 10, 1, 1],
-  [
-    'with unused sides of splitters',
-    networkFromPlan(CATALOG.find((plan) => plan.inputs === 7 && plan.outputs === 5)!, createRng(1)),
-    8,
-    1,
-    1,
-  ],
+  ['with unused sides of splitters', networkFromPlan(planFor(7, 5), createRng(1)), 8, 1, 1],
 ];
 
 test.each(COMPARED)('the fast measurer agrees with the router: %s', (_, network, tunnelGap, extraWidth, seed) => {

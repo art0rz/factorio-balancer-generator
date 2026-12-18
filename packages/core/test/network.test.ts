@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'vitest';
-import { CATALOG } from '../src/catalog.generated.ts';
 import { findFault, hasFault, passesQuickCheck } from '../src/checker.ts';
 import { drawsEvenly, GUARANTEES, implies, meetsGuarantee, steadyState } from '../src/flow.ts';
 import {
@@ -12,9 +11,10 @@ import {
   removeSplitter,
   reverseNetwork,
 } from '../src/network.ts';
-import { networkFromPlan, splitterCount } from '../src/plan.ts';
+import { networkFromPlan, planNetwork, splitterCount } from '../src/plan.ts';
 import { createRng } from '../src/random.ts';
 import { synthesizeNetwork } from '../src/synthesize.ts';
+import { planFor, samplePlans } from './plans.ts';
 
 const splitter: Network = { arcCount: 4, splitters: [{ in: [0, 1], out: [2, 3] }], inputs: [0, 1], outputs: [2, 3] };
 /** Merging 4 belts with 3 splitters in a row takes half from the last one. */
@@ -220,18 +220,29 @@ describe('drawsEvenly', () => {
   });
 });
 
-describe('catalog', () => {
-  test('covers every size up to 8→8 for every guarantee, with and without even inputs', () => {
-    expect(new Set(CATALOG.map((plan) => `${plan.guarantee} ${plan.evenInputs} ${plan.inputs} ${plan.outputs}`)).size).toBe(378);
+describe('plans', () => {
+  test('describe networks that meet their guarantee, and draw evenly where they say so', () => {
+    for (const plan of samplePlans()) {
+      const network = networkFromPlan(plan, createRng(1));
+      expect(network.splitters).toHaveLength(splitterCount(plan));
+      expect(meetsGuarantee(network, plan.guarantee)).toBe(true);
+      if (plan.evenInputs) expect(drawsEvenly(network, 1, plan.guarantee)).toBe(true);
+    }
+  }, 120_000);
+
+  test('find interchangeable belts in small networks, and skip that for large ones', () => {
+    expect(planFor(8, 8).colours).toBeLessThan(networkFromPlan(planFor(8, 8), createRng(1)).arcCount);
+    const large = buildNetwork(24, 24, { construction: 'butterfly', width: 32 })!;
+    const start = performance.now();
+    const plan = planNetwork(large, 'balanced', createRng(1));
+    expect(performance.now() - start).toBeLessThan(1000);
+    // Every belt keeps its own colour, except that the inputs share one, and the outputs another.
+    expect(plan.colours).toBe(large.arcCount - 24 - 24 + 2);
+    expect(networkFromPlan(plan, createRng(1)).splitters).toHaveLength(large.splitters.length);
   });
 
-  test('has networks with even inputs where it says so', () => {
-    for (const plan of CATALOG.filter(({ evenInputs }) => evenInputs))
-      expect(drawsEvenly(networkFromPlan(plan, createRng(1)), 1, plan.guarantee)).toBe(true);
-  }, 60_000);
-
-  test('has matching colour totals: every belt has one start and one end', () => {
-    for (const plan of CATALOG) {
+  test('have matching colour totals: every belt has one start and one end', () => {
+    for (const plan of samplePlans()) {
       const balance = new Array<number>(plan.colours).fill(0);
       balance[plan.inputColour] += plan.inputs;
       balance[plan.outputColour] -= plan.outputs;

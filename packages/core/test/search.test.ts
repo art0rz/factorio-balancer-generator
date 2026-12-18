@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'vitest';
-import { CATALOG } from '../src/catalog.generated.ts';
 import type { LayoutJobResult, SolveJob } from '../src/layout/job.ts';
 import type { Entity, Layout } from '../src/layout/layout.ts';
 import { isBetter } from '../src/minimize.ts';
 import type { LayoutRunner } from '../src/runner.ts';
 import { type SearchOptions, searchLayout } from '../src/search.ts';
+import { planFor } from './plans.ts';
 
-const plan = CATALOG[0];
+const plan = planFor(8, 8);
 const IMPOSSIBLE: LayoutJobResult = { status: 'impossible' };
 const TIMEOUT: LayoutJobResult = { status: 'timeout' };
 const layoutOf = (width: number, length: number): Layout => ({

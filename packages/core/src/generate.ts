@@ -1,9 +1,8 @@
-import { CATALOG } from './catalog.generated.ts';
 import type { Guarantee } from './flow.ts';
-import type { RouteJob } from './layout/job.ts';
+import type { NetworkJob, RouteJob } from './layout/job.ts';
 import { type Align, type BeltGroups, endsWidth, type Layout } from './layout/layout.ts';
 import { isBetter, type Minimize } from './minimize.ts';
-import { splitterCount } from './plan.ts';
+import { difficulty, type NetworkPlan, splitterCount } from './plan.ts';
 import type { LayoutRunner } from './runner.ts';
 import { searchLayout } from './search.ts';
 import { TIERS, type Tier } from './tiers.ts';
@@ -90,6 +89,11 @@ const EXTRA_SOLVER_WIDTH: Record<Minimize, number> = {
   materials: 4,
 };
 const QUICK_MS = 5_000;
+/**
+ * Time for finding a splitter network, before any layout. Every worker searches from its own seed,
+ * and the best network wins; longer searches rarely find a smaller one.
+ */
+const NETWORK_MS = 1_500;
 
 /**
  * Makes a balancer of any size. A router quickly finds a first layout, which is not the smallest.
@@ -125,12 +129,12 @@ export async function generateBalancer(options: GenerateOptions): Promise<Balanc
 
   const end = performance.now() + timeLimitMs;
   const { tunnelGap } = TIERS[tier];
-  const plan =
-    CATALOG.find(
-      (known) =>
-        known.inputs === inputs && known.outputs === outputs && known.guarantee === guarantee && (known.evenInputs ?? false) === evenInputs,
-    ) ?? null;
-  const solverPlan = goal === 'smallest' && plan && splitterCount(plan) <= MAX_SOLVER_SPLITTERS ? plan : null;
+  const plan = await findPlan(
+    { kind: 'network', inputs, outputs, guarantee, evenInputs, seed, timeLimitMs: Math.min(NETWORK_MS, timeLimitMs / 10) },
+    runner,
+    signal,
+  );
+  const solverPlan = goal === 'smallest' && splitterCount(plan) <= MAX_SOLVER_SPLITTERS ? plan : null;
 
   let best: Balancer | null = null;
   let minimumArea = 0;
@@ -148,7 +152,7 @@ export async function generateBalancer(options: GenerateOptions): Promise<Balanc
   );
 
   report();
-  const firstRound = Math.min(QUICK_MS, plan ? splitterCount(plan) * 100 : Infinity, solverPlan ? timeLimitMs / 4 : timeLimitMs);
+  const firstRound = Math.min(QUICK_MS, splitterCount(plan) * 100, solverPlan ? timeLimitMs / 4 : timeLimitMs);
   await router.round(firstRound, runner.concurrency, signal);
 
   let provenShortest = false;
@@ -201,6 +205,18 @@ export async function generateBalancer(options: GenerateOptions): Promise<Balanc
     throw new NoBalancerError(`No ${inputs}→${outputs} layout found that is at most ${limits}`);
   }
   return { ...result, provenShortest };
+}
+
+/** Searches for a network on every worker, each from its own seed, and returns the best. */
+async function findPlan(job: NetworkJob, runner: LayoutRunner, signal?: AbortSignal): Promise<NetworkPlan> {
+  const results = await Promise.all(
+    Array.from({ length: runner.concurrency }, (_, i) =>
+      runner.run({ ...job, seed: job.seed * 1000 + i }, signal ?? new AbortController().signal),
+    ),
+  );
+  const plans = results.flatMap((result) => (result.status === 'network' ? [result.plan] : []));
+  if (plans.length === 0) throw new Error('No splitter network was found');
+  return plans.reduce((best, plan) => (difficulty(plan) < difficulty(best) ? plan : best));
 }
 
 /** Runs router jobs in rounds. Every job uses another seed, and longer jobs find smaller layouts. */

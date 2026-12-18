@@ -29,6 +29,15 @@ export interface NetworkPlan {
 
 export const splitterCount = (plan: NetworkPlan) => plan.kinds.reduce((total, kind) => total + kind.count, 0);
 
+/** Fewer splitters first; then fewer colours and kinds, which makes layouts much faster to find. */
+export const difficulty = (plan: NetworkPlan) => splitterCount(plan) * 1e6 + plan.colours * 1e3 + plan.kinds.length;
+
+/**
+ * Up to this many splitters, finding interchangeable belts takes well under a second. Larger
+ * networks are too large for the solver, which is what needs them most.
+ */
+const MAX_COLOURED_SPLITTERS = 40;
+
 /** Randomly swaps belts that share a colour. */
 export function rewire(network: Network, colours: readonly number[], rng: Rng): Network {
   const groups = new Map<number, number[]>();
@@ -46,11 +55,20 @@ export function rewire(network: Network, colours: readonly number[], rng: Rng): 
   };
 }
 
-/** Finds interchangeable belts by merging colours for as long as random rewirings keep working. */
-function findColours(network: Network, requirement: Requirement, rng: Rng): number[] {
-  let colours = Array.from({ length: network.arcCount }, (_, arc) => arc);
+/**
+ * Gives every belt its own colour, except that all inputs share one, and all outputs another: a
+ * balancer treats every input alike, and every output.
+ */
+function ownColours(network: Network): number[] {
+  const colours = Array.from({ length: network.arcCount }, (_, arc) => arc);
   for (const arc of network.inputs) colours[arc] = network.inputs[0];
   for (const arc of network.outputs) colours[arc] = network.outputs[0];
+  return colours;
+}
+
+/** Finds interchangeable belts by merging colours for as long as random rewirings keep working. */
+function findColours(network: Network, requirement: Requirement, rng: Rng): number[] {
+  let colours = ownColours(network);
 
   const works = (candidate: number[]) => {
     for (let i = 0; i < 60; i++) {
@@ -74,7 +92,12 @@ function findColours(network: Network, requirement: Requirement, rng: Rng): numb
 }
 
 export function planNetwork(network: Network, requirement: Requirement, rng: Rng): NetworkPlan {
-  const colours = findColours(network, requirement, rng);
+  const own = ownColours(network);
+  const distinct = [...new Set(own)];
+  const colours =
+    network.splitters.length <= MAX_COLOURED_SPLITTERS
+      ? findColours(network, requirement, rng)
+      : own.map((colour) => distinct.indexOf(colour));
   const pair = (arcs: Pair): Pair => {
     const [a, b] = arcs.map((arc) => (arc === NONE ? NONE : colours[arc]));
     return a <= b ? [a, b] : [b, a];
