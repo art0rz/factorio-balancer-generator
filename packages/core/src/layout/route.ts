@@ -6,7 +6,7 @@ import type { Minimize } from '../minimize.ts';
 import type { Network } from '../network.ts';
 import { createRng, type Rng } from '../random.ts';
 import { ChannelRouter } from './channels.ts';
-import { type Align, type Layout, outputOffset } from './layout.ts';
+import { type Align, type BeltGroups, endsWidth, type Layout, outputOffset } from './layout.ts';
 import { Measurer } from './measurer.ts';
 import { assignRows, createPlacement, findEnds, mutate, neededWidth, type Placement } from './placement.ts';
 
@@ -21,6 +21,8 @@ export interface RouteOptions {
   minimize?: Minimize;
   /** Default: `none`. */
   align?: Align | undefined;
+  /** Default: none, all side by side. */
+  groups?: BeltGroups | null | undefined;
 }
 
 /** Extra width, as a share of the narrowest possible. Which one gives the best layout varies, so the seed picks one. */
@@ -33,10 +35,12 @@ const EXTRA_WIDTHS: Record<Minimize, number[]> = {
 
 /** Null only if the network does not fit in `maxWidth`. */
 export function routeNetwork(network: Network, options: RouteOptions): Layout | null {
-  const { tunnelGap, seed, timeLimitMs, maxWidth = Infinity, minimize = 'area', align = 'none' } = options;
+  const { tunnelGap, seed, timeLimitMs, maxWidth = Infinity, minimize = 'area', align = 'none', groups = null } = options;
   const end = performance.now() + timeLimitMs;
   const rng = createRng(seed);
   const ends = findEnds(network);
+  const inputs = network.inputs.length;
+  const outputs = network.outputs.length;
 
   let rows: number[] | null = null;
   let width = Infinity;
@@ -44,7 +48,7 @@ export function routeNetwork(network: Network, options: RouteOptions): Layout | 
   for (let i = 0; i < 20 && !(rows && performance.now() > end); i++) {
     const candidate = assignRows(network, ends, rng);
     // With one column more than the belts and splitters need, the router never gets stuck.
-    const needed = neededWidth(network, ends, candidate) + 1;
+    const needed = Math.max(neededWidth(network, ends, candidate, groups) + 1, endsWidth(inputs, outputs, groups));
     const length = Math.max(...candidate);
     const size = minimize === 'width' ? needed : minimize === 'length' ? length : needed * length;
     if (needed <= maxWidth && size < smallest) [rows, width, smallest] = [candidate, needed, size];
@@ -53,12 +57,7 @@ export function routeNetwork(network: Network, options: RouteOptions): Layout | 
   width = Math.min(maxWidth, Math.ceil(width * (1 + EXTRA_WIDTHS[minimize][seed % EXTRA_WIDTHS[minimize].length])));
   const router = new ChannelRouter(width, network.arcCount, tunnelGap);
   return router.build(
-    improve(
-      createPlacement(network, ends, rows, width, outputOffset(network.inputs.length, network.outputs.length, align)),
-      tunnelGap,
-      end,
-      rng,
-    ),
+    improve(createPlacement(network, ends, rows, width, outputOffset(inputs, outputs, align, groups), groups), tunnelGap, end, rng),
     tunnelGap,
   );
 }

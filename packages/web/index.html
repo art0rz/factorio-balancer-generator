@@ -102,6 +102,21 @@
         <p class="hint">Tight limits can make a size impossible.</p>
       </details>
 
+      <details id="bus">
+        <summary>Main bus</summary>
+        <div class="ports">
+          <div class="field">
+            <label for="groups">Belts per group</label>
+            <input id="groups" name="groups" type="number" inputmode="numeric" min="1" placeholder="All" />
+          </div>
+          <div class="field">
+            <label for="gap">Free tiles between</label>
+            <input id="gap" name="gap" type="number" inputmode="numeric" min="1" placeholder="2" />
+          </div>
+        </div>
+        <p class="hint">Puts the input and output belts in groups, such as 4 belts and then 2 free tiles.</p>
+      </details>
+
       <p id="problem" class="problem" role="alert" hidden></p>
       <button id="generate" class="primary" type="submit">Generate</button>
     </form>

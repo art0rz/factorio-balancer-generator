@@ -1,5 +1,5 @@
 import type { LayoutJob, LayoutJobResult } from './layout/job.ts';
-import { type Align, areaOf, type Layout } from './layout/layout.ts';
+import { type Align, areaOf, type BeltGroups, type Layout } from './layout/layout.ts';
 import { beltCostOf, type Minimize } from './minimize.ts';
 import type { NetworkPlan } from './plan.ts';
 import { createRng } from './random.ts';
@@ -11,6 +11,7 @@ export interface SearchOptions {
   maxLength: number;
   minimize: Minimize;
   align: Align;
+  groups: BeltGroups | null;
   /** The layout to beat, or null. It can change while the search runs. */
   best: () => Layout | null;
   tunnelGap: number;
@@ -164,6 +165,7 @@ export async function searchLayout(plan: NetworkPlan, options: SearchOptions): P
         size: { width, length, tunnelGap: options.tunnelGap },
         ...(maxBeltCost < Infinity && { maxBeltCost }),
         align: options.align,
+        groups: options.groups,
         seed: seed++,
         timeLimitMs: Math.min(FIRST_TRY_MS * 2 ** shape.tries, end - performance.now()),
       };

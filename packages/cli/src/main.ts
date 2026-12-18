@@ -25,6 +25,8 @@ interface CliOptions {
   tier: Tier;
   minimize: Minimize;
   align: Align;
+  groups?: number;
+  gap: number;
   width?: number;
   maxLength?: number;
   timeLimit: number;
@@ -59,6 +61,8 @@ new Command('factorio-balancer')
       .choices(ALIGNMENTS)
       .default('none'),
   )
+  .option('-g, --groups <belts>', 'put the input and output belts in groups of this many, as on a main bus', wholeNumber)
+  .option('--gap <tiles>', 'free tiles between two groups', wholeNumber, 2)
   .option('-w, --width <tiles>', 'widest layout to accept; a tight limit can make a size impossible', wholeNumber)
   .option('--max-length <tiles>', 'longest layout to accept', wholeNumber)
   .option('-l, --time-limit <seconds>', 'how long to look for a better layout', positive, 60)
@@ -87,6 +91,7 @@ async function run(inputs: number, outputs: number, options: CliOptions): Promis
       tier: options.tier,
       minimize: options.minimize,
       align: options.align,
+      groups: options.groups ? { size: options.groups, gap: options.gap } : null,
       ...(options.width && { width: options.width }),
       ...(options.maxLength && { maxLength: options.maxLength }),
       timeLimitMs: options.timeLimit * 1000,

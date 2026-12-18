@@ -2,7 +2,20 @@ import { TUNNEL_PIECE_COST } from '../minimize.ts';
 import { NONE } from '../network.ts';
 import type { NetworkPlan } from '../plan.ts';
 import { Cnf } from './cnf.ts';
-import { type Align, DIRECTIONS, type Direction, DX, DY, type Entity, type Layout, opposite, outputOffset, rightOf } from './layout.ts';
+import {
+  type Align,
+  type BeltGroups,
+  beltOffsets,
+  DIRECTIONS,
+  type Direction,
+  DX,
+  DY,
+  type Entity,
+  type Layout,
+  opposite,
+  outputOffset,
+  rightOf,
+} from './layout.ts';
 
 export interface GridSize {
   width: number;
@@ -49,7 +62,11 @@ interface Tile {
 export function encodeLayout(
   plan: NetworkPlan,
   { width, length, tunnelGap }: GridSize,
-  { maxBeltCost = Infinity, align = 'none' }: { maxBeltCost?: number | undefined; align?: Align | undefined } = {},
+  {
+    maxBeltCost = Infinity,
+    align = 'none',
+    groups = null,
+  }: { maxBeltCost?: number | undefined; align?: Align | undefined; groups?: BeltGroups | null | undefined } = {},
 ): Encoding {
   const cnf = new Cnf();
   const colourBits = Math.max(1, Math.ceil(Math.log2(plan.colours)));
@@ -85,11 +102,11 @@ export function encodeLayout(
   const unusedInputs = hasUnused('in');
   const unusedOutputs = hasUnused('out');
 
-  const inputs = encodeColumns(cnf, plan.inputs, width);
-  const outputs = encodeColumns(cnf, plan.outputs, width);
+  const inputs = encodeColumns(cnf, beltOffsets(plan.inputs, groups), width);
+  const outputs = encodeColumns(cnf, beltOffsets(plan.outputs, groups), width);
   const inputColumns = inputs.columns;
   const outputColumns = outputs.columns;
-  const offset = outputOffset(plan.inputs, plan.outputs, align);
+  const offset = outputOffset(plan.inputs, plan.outputs, align, groups);
   if (offset !== null)
     inputs.starts.forEach((start, x) => cnf.add(-start, ...(outputs.starts[x + offset] ? [outputs.starts[x + offset]] : [])));
 
@@ -270,11 +287,11 @@ export function encodeLayout(
   };
 }
 
-/** One variable per column; exactly `count` neighbouring columns are used, anywhere in the width. */
-function encodeColumns(cnf: Cnf, count: number, width: number): { columns: number[]; starts: number[] } {
+/** One variable per column. The belts are at these offsets from the first one, which can be anywhere in the width. */
+function encodeColumns(cnf: Cnf, offsets: number[], width: number): { columns: number[]; starts: number[] } {
   const columns = cnf.variablesOf(width);
-  const starts = cnf.variablesOf(width - count + 1);
+  const starts = cnf.variablesOf(Math.max(0, width - offsets[offsets.length - 1]));
   cnf.exactlyOne(starts);
-  starts.forEach((start, offset) => columns.forEach((column, x) => cnf.add(-start, x >= offset && x < offset + count ? column : -column)));
+  starts.forEach((start, first) => columns.forEach((column, x) => cnf.add(-start, offsets.includes(x - first) ? column : -column)));
   return { columns, starts };
 }

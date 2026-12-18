@@ -26,6 +26,8 @@ const fields = {
   outputs: element<HTMLInputElement>('outputs'),
   width: element<HTMLInputElement>('width'),
   length: element<HTMLInputElement>('length'),
+  groups: element<HTMLInputElement>('groups'),
+  gap: element<HTMLInputElement>('gap'),
 };
 const evenInputs = element<HTMLInputElement>('even-inputs');
 const minimize = element<HTMLSelectElement>('minimize');
@@ -78,6 +80,7 @@ function fillForm(request: Request): void {
   for (const name of ['tier', 'guarantee'] as const)
     form.querySelector<HTMLInputElement>(`[name=${name}][value=${request[name]}]`)!.checked = true;
   element<HTMLDetailsElement>('limits').open = request.width !== null || request.length !== null;
+  element<HTMLDetailsElement>('bus').open = request.groups !== null;
 }
 
 /** Null if something is wrong; the page then says what. */
@@ -87,6 +90,8 @@ function readForm(): Request | null {
     outputs: fields.outputs.value,
     width: fields.width.value,
     length: fields.length.value,
+    groups: fields.groups.value,
+    gap: fields.gap.value,
   });
   const wrong = 'field' in numbers ? numbers : null;
   for (const [name, input] of Object.entries(fields)) input.toggleAttribute('aria-invalid', name === wrong?.field);
@@ -128,6 +133,7 @@ async function generate(request: Request): Promise<void> {
       evenInputs: request.evenInputs,
       minimize: request.minimize,
       align: request.align,
+      groups: request.groups === null ? null : { size: request.groups, gap: request.gap },
       ...(request.width !== null && { width: request.width }),
       ...(request.length !== null && { maxLength: request.length }),
       timeLimitMs: request.seconds * 1000,

@@ -4,6 +4,7 @@
  */
 import { type Network, NONE } from '../network.ts';
 import type { Rng } from '../random.ts';
+import { type BeltGroups, beltOffsets, spanOf } from './layout.ts';
 
 export const EMPTY = 0;
 /** A belt on its way to another row, or an input or output. */
@@ -204,11 +205,11 @@ export function assignRows(network: Network, ends: Ends, rng: Rng): number[] {
 }
 
 /** The most tiles that any row needs. */
-export function neededWidth(network: Network, ends: Ends, rows: readonly number[]): number {
+export function neededWidth(network: Network, ends: Ends, rows: readonly number[], groups: BeltGroups | null = null): number {
   const last = Math.max(...rows) + 1;
   const used = new Array<number>(last + 1).fill(0);
-  used[0] = network.inputs.length;
-  used[last] = network.outputs.length;
+  used[0] = spanOf(network.inputs.length, groups);
+  used[last] = spanOf(network.outputs.length, groups);
   for (const row of rows) used[row] += 2;
   for (let arc = 0; arc < network.arcCount; arc++) {
     const from = ends.producer[arc] === NONE ? 0 : rows[ends.producer[arc]];
@@ -226,6 +227,7 @@ export function createPlacement(
   rows: readonly number[],
   width: number,
   outputOffset: number | null = null,
+  groups: BeltGroups | null = null,
 ): Placement {
   const placement = new Placement(network, ends, width, Math.max(...rows) + 2, outputOffset);
   rows.forEach((row, i) => (placement.rowOf[i] = row));
@@ -258,15 +260,17 @@ export function createPlacement(
     },
   });
 
-  const inputs = network.inputs.length;
-  const outputCount = network.outputs.length;
+  const inputOffsets = beltOffsets(network.inputs.length, groups);
+  const outputOffsets = beltOffsets(network.outputs.length, groups);
+  const inputSpan = spanOf(network.inputs.length, groups);
+  const outputSpan = spanOf(network.outputs.length, groups);
   // Both ends in the middle, keeping their distance if they must be in line.
-  const offset = outputOffset ?? Math.floor((inputs - outputCount) / 2);
-  const span = Math.max(inputs, offset + outputCount) - Math.min(0, offset);
+  const offset = outputOffset ?? Math.floor((inputSpan - outputSpan) / 2);
+  const span = Math.max(inputSpan, offset + outputSpan) - Math.min(0, offset);
   const start = Math.floor((width - span) / 2) - Math.min(0, offset);
   fill(
     0,
-    network.inputs.map((arc, i) => belt(arc, NONE, arc, start + i)),
+    network.inputs.map((arc, i) => belt(arc, NONE, arc, start + inputOffsets[i])),
   );
   for (let row = 1; row < placement.rowCount - 1; row++) {
     const items = passing[row].map((arc) => belt(arc, arc, arc, column[arc]));
@@ -289,11 +293,11 @@ export function createPlacement(
     });
     fill(row, items);
   }
-  const end = outputOffset === null ? Math.floor((width - outputCount) / 2) : start + outputOffset;
+  const end = outputOffset === null ? Math.floor((width - outputSpan) / 2) : start + outputOffset;
   const outputs = [...network.outputs].sort((a, b) => column[a] - column[b]);
   fill(
     placement.rowCount - 1,
-    outputs.map((arc, i) => belt(arc, arc, NONE, end + i)),
+    outputs.map((arc, i) => belt(arc, arc, NONE, end + outputOffsets[i])),
   );
   return placement;
 }

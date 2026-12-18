@@ -55,6 +55,7 @@ async function search(runner: LayoutRunner, options: Partial<SearchOptions> = {}
     maxLength: 10,
     minimize,
     align: 'none',
+    groups: null,
     best: () => layouts.reduce<Layout | null>((best, layout) => (best && !isBetter(layout, best, minimize) ? best : layout), null),
     tunnelGap: 4,
     timeLimitMs: 1e9,

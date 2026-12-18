@@ -4,7 +4,7 @@ import { type NetworkPlan, networkFromPlan, splitterCount } from '../plan.ts';
 import { createRng } from '../random.ts';
 import { synthesizeNetwork } from '../synthesize.ts';
 import { encodeLayout, type GridSize } from './encode.ts';
-import { type Align, type Layout, outputOffset } from './layout.ts';
+import { type Align, type BeltGroups, fitsGroups, type Layout, outputOffset } from './layout.ts';
 import { routeNetwork } from './route.ts';
 import { solveCnf } from './solver.ts';
 import { surfaceTunnels, trimSides } from './tidy.ts';
@@ -18,6 +18,7 @@ export interface SolveJob {
   /** The most that belts and tunnels may cost. Default: no limit. */
   maxBeltCost?: number | undefined;
   align?: Align | undefined;
+  groups?: BeltGroups | null | undefined;
   seed: number;
   timeLimitMs: number;
 }
@@ -33,6 +34,7 @@ export interface RouteJob {
   tunnelGap: number;
   minimize: Minimize;
   align?: Align | undefined;
+  groups?: BeltGroups | null | undefined;
   maxWidth?: number | undefined;
   seed: number;
   /** Large sizes can take longer, because a first layout always gets finished and checked. */
@@ -70,7 +72,11 @@ async function solve(job: SolveJob): Promise<LayoutJobResult> {
   if (result.status === 'unsatisfiable') return { status: 'impossible' };
   if (result.status === 'unknown') return { status: 'timeout' };
   const splitters = splitterCount(plan);
-  return { status: 'found', layout: checkLayout(decode(result.isTrue), { ...plan, splitters, align: job.align }), splitters };
+  return {
+    status: 'found',
+    layout: checkLayout(decode(result.isTrue), { ...plan, splitters, align: job.align, groups: job.groups }),
+    splitters,
+  };
 }
 
 /** Share of the time for making the network smaller; the rest is for the layout. */
@@ -87,7 +93,15 @@ function route(job: RouteJob): LayoutJobResult {
   const splitters = network.splitters.length;
   return {
     status: 'found',
-    layout: checkLayout(layout, { inputs, outputs, guarantee, evenInputs: job.evenInputs, splitters, align: job.align }),
+    layout: checkLayout(layout, {
+      inputs,
+      outputs,
+      guarantee,
+      evenInputs: job.evenInputs,
+      splitters,
+      align: job.align,
+      groups: job.groups,
+    }),
     splitters,
   };
 }
@@ -102,6 +116,7 @@ export function checkLayout(
     evenInputs?: boolean | undefined;
     splitters: number;
     align?: Align | undefined;
+    groups?: BeltGroups | null | undefined;
   },
 ): Layout {
   const { unused } = traceLayout(layout);
@@ -110,7 +125,10 @@ export function checkLayout(
   const { network } = traceLayout(clean);
   if (network.inputs.length !== expected.inputs || network.outputs.length !== expected.outputs)
     throw new LayoutError('Wrong number of inputs or outputs');
-  const offset = outputOffset(expected.inputs, expected.outputs, expected.align ?? 'none');
+  const groups = expected.groups ?? null;
+  if (!fitsGroups(clean.inputColumns, groups) || !fitsGroups(clean.outputColumns, groups))
+    throw new LayoutError('The belts are not in the groups asked for');
+  const offset = outputOffset(expected.inputs, expected.outputs, expected.align ?? 'none', groups);
   if (offset !== null && clean.outputColumns[0] - clean.inputColumns[0] !== offset)
     throw new LayoutError('The outputs are not in line with the inputs');
   if (network.splitters.length !== expected.splitters) throw new LayoutError('Wrong number of splitters');

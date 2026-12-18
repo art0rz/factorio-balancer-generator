@@ -4,7 +4,7 @@ import { CATALOG } from '../src/catalog.generated.ts';
 import { drawsEvenly, meetsGuarantee } from '../src/flow.ts';
 import { type Balancer, balancerName, generateBalancer, NoBalancerError } from '../src/generate.ts';
 import { checkLayout, runLayoutJob } from '../src/layout/job.ts';
-import { areaOf, DIRECTIONS, type Entity, type Layout, splitterTiles } from '../src/layout/layout.ts';
+import { areaOf, beltOffsets, DIRECTIONS, type Entity, type Layout, splitterTiles } from '../src/layout/layout.ts';
 import { surfaceTunnels, trimSides } from '../src/layout/tidy.ts';
 import { traceLayout } from '../src/layout/trace.ts';
 import { beltCostOf, isBetter, type Minimize } from '../src/minimize.ts';
@@ -183,6 +183,30 @@ describe('generateBalancer', () => {
     }
   }, 60_000);
 
+  test.each([
+    [4, 4, 'none'],
+    [3, 5, 'left'],
+  ] as const)(
+    'puts %i→%i belts in groups, aligned: %s',
+    async (inputs, outputs, align) => {
+      const runner = createNodeRunner();
+      try {
+        const groups = { size: 2, gap: 1 };
+        const balancer = await generateBalancer({ inputs, outputs, align, groups, timeLimitMs: 4_000, runner });
+        const { layout } = balancer;
+        for (const [columns, count] of [
+          [layout.inputColumns, inputs],
+          [layout.outputColumns, outputs],
+        ] as const)
+          expect(columns.map((column) => column - columns[0])).toEqual(beltOffsets(count, groups));
+        expect(() => checkLayout(layout, { ...balancer, groups: { size: 3, gap: 1 } })).toThrow('groups');
+      } finally {
+        runner.dispose();
+      }
+    },
+    60_000,
+  );
+
   test('never goes over the width limit', async () => {
     const runner = createNodeRunner();
     try {
@@ -271,6 +295,8 @@ describe('generateBalancer', () => {
     const runner = createInlineRunner();
     await expect(generateBalancer({ inputs: 1, outputs: 1, runner })).rejects.toThrow(RangeError);
     await expect(generateBalancer({ inputs: 4, outputs: 4, width: 3, runner })).rejects.toThrow(RangeError);
+    await expect(generateBalancer({ inputs: 4, outputs: 4, width: 4, groups: { size: 2, gap: 1 }, runner })).rejects.toThrow(RangeError);
+    await expect(generateBalancer({ inputs: 4, outputs: 4, groups: { size: 0, gap: 1 }, runner })).rejects.toThrow(RangeError);
     await expect(generateBalancer({ inputs: 0, outputs: 2, runner })).rejects.toThrow(RangeError);
   });
 });

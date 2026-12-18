@@ -19,21 +19,25 @@ describe('the address', () => {
       seconds: 300,
       width: 14,
       length: 90,
+      groups: 4,
+      gap: 3,
     },
   ])('keeps every setting', (request) => {
     expect(parseRequest(formatRequest(request))).toEqual(request);
   });
 
   test('falls back to the defaults for nonsense', () => {
-    expect(parseRequest('?in=0&out=-3&tier=toString&min=height&align=middle&seconds=9999&width=wide&length=1.5')).toEqual(DEFAULT_REQUEST);
+    expect(parseRequest('?in=0&out=-3&tier=toString&min=height&align=middle&seconds=9999&width=wide&length=1.5&groups=many&gap=0')).toEqual(
+      DEFAULT_REQUEST,
+    );
   });
 });
 
 describe('readNumbers', () => {
-  const text = { inputs: '4', outputs: '3', width: '', length: '' };
+  const text = { inputs: '4', outputs: '3', width: '', length: '', groups: '', gap: '' };
 
   test('reads valid fields, where empty limits mean none', () => {
-    expect(readNumbers(text)).toEqual({ inputs: 4, outputs: 3, width: null, length: null });
+    expect(readNumbers(text)).toEqual({ inputs: 4, outputs: 3, width: null, length: null, groups: null, gap: 2 });
   });
 
   test.each([
@@ -42,8 +46,16 @@ describe('readNumbers', () => {
     [{ inputs: '1', outputs: '1' }, 'outputs'],
     [{ width: '3' }, 'width'],
     [{ length: '0' }, 'length'],
+    [{ groups: 'four' }, 'groups'],
+    [{ gap: '0' }, 'gap'],
+    // Groups of 2 with 2 free tiles: 4 belts take 6 tiles.
+    [{ groups: '2', width: '5' }, 'width'],
   ])('points at the wrong field in %o', (changes, field) => {
     expect(readNumbers({ ...text, ...changes })).toMatchObject({ field });
+  });
+
+  test('leaves room for belts in groups', () => {
+    expect(readNumbers({ ...text, groups: '2', width: '6' })).toMatchObject({ width: 6, groups: 2, gap: 2 });
   });
 });
 

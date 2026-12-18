@@ -1,4 +1,4 @@
-import { ALIGNMENTS, type Align, type Guarantee, MINIMIZE, type Minimize, TIERS, type Tier } from '@factorio-balancer/core';
+import { ALIGNMENTS, type Align, endsWidth, type Guarantee, MINIMIZE, type Minimize, TIERS, type Tier } from '@factorio-balancer/core';
 
 /** What the form asks for. It is also kept in the address, so a link reproduces the form. */
 export interface Request {
@@ -13,6 +13,9 @@ export interface Request {
   /** Null means no limit. */
   width: number | null;
   length: number | null;
+  /** Belts per group on a main bus, or null for all side by side. */
+  groups: number | null;
+  gap: number;
 }
 
 export const DEFAULT_REQUEST: Request = {
@@ -26,6 +29,8 @@ export const DEFAULT_REQUEST: Request = {
   seconds: 30,
   width: null,
   length: null,
+  groups: null,
+  gap: 2,
 };
 export const SEARCH_TIMES = [5, 30, 60, 300];
 
@@ -47,6 +52,8 @@ export function parseRequest(query: string): Request {
     seconds: seconds !== null && SEARCH_TIMES.includes(seconds) ? seconds : DEFAULT_REQUEST.seconds,
     width: wholeNumber(params.get('width')),
     length: wholeNumber(params.get('length')),
+    groups: wholeNumber(params.get('groups')),
+    gap: wholeNumber(params.get('gap')) ?? DEFAULT_REQUEST.gap,
   };
 }
 
@@ -60,11 +67,13 @@ export function formatRequest(request: Request): string {
   if (request.seconds !== DEFAULT_REQUEST.seconds) params.set('seconds', String(request.seconds));
   if (request.width !== null) params.set('width', String(request.width));
   if (request.length !== null) params.set('length', String(request.length));
+  if (request.groups !== null) params.set('groups', String(request.groups));
+  if (request.gap !== DEFAULT_REQUEST.gap) params.set('gap', String(request.gap));
   return `?${params}`;
 }
 
 export interface Problem {
-  field: 'inputs' | 'outputs' | 'width' | 'length';
+  field: 'inputs' | 'outputs' | 'width' | 'length' | 'groups' | 'gap';
   message: string;
 }
 
@@ -79,8 +88,12 @@ export function readNumbers(text: Record<Problem['field'], string>): Pick<Reques
   if (inputs === 1 && outputs === 1) return { field: 'outputs', message: 'One belt to one belt needs no balancer.' };
   if (width === null && text.width.trim() !== '') return { field: 'width', message: 'Enter a width of 1 or more, or leave it empty.' };
   if (length === null && text.length.trim() !== '') return { field: 'length', message: 'Enter a length of 1 or more, or leave it empty.' };
-  const widest = Math.max(inputs, outputs);
-  if (width !== null && width < widest)
-    return { field: 'width', message: `${widest} belts side by side need a width of at least ${widest}.` };
-  return { inputs, outputs, width, length };
+  const groups = wholeNumber(text.groups);
+  const gap = text.gap.trim() === '' ? DEFAULT_REQUEST.gap : wholeNumber(text.gap);
+  if (groups === null && text.groups.trim() !== '')
+    return { field: 'groups', message: 'Enter how many belts go in a group: 1 or more, or leave it empty.' };
+  if (gap === null) return { field: 'gap', message: 'Enter the free tiles between groups: 1 or more.' };
+  const widest = endsWidth(inputs, outputs, groups === null ? null : { size: groups, gap });
+  if (width !== null && width < widest) return { field: 'width', message: `The belts need a width of at least ${widest}.` };
+  return { inputs, outputs, width, length, groups, gap };
 }

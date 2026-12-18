@@ -1,7 +1,7 @@
 import { CATALOG } from './catalog.generated.ts';
 import type { Guarantee } from './flow.ts';
 import type { RouteJob } from './layout/job.ts';
-import type { Align, Layout } from './layout/layout.ts';
+import { type Align, type BeltGroups, endsWidth, type Layout } from './layout/layout.ts';
 import { isBetter, type Minimize } from './minimize.ts';
 import { splitterCount } from './plan.ts';
 import type { LayoutRunner } from './runner.ts';
@@ -28,6 +28,8 @@ export interface GenerateOptions {
   minimize?: Minimize;
   /** Where the outputs go. Default: `none`, anywhere. */
   align?: Align;
+  /** Belts in groups with free tiles between, to match a main bus. Default: all side by side. */
+  groups?: BeltGroups | null;
   /** `smallest` (default) uses all the time to save space. `quick` returns after a few seconds. */
   goal?: 'quick' | 'smallest';
   seed?: number;
@@ -97,6 +99,7 @@ export async function generateBalancer(options: GenerateOptions): Promise<Balanc
     tier = 'yellow',
     minimize = 'area',
     align = 'none',
+    groups = null,
     goal = 'smallest',
     seed = 1,
     width,
@@ -109,7 +112,9 @@ export async function generateBalancer(options: GenerateOptions): Promise<Balanc
     if (value !== undefined && value !== Infinity && (!Number.isInteger(value) || value < 1))
       throw new RangeError(`${name} must be a whole number of at least 1`);
   if (inputs === 1 && outputs === 1) throw new RangeError('A single belt needs no balancer');
-  const minimumWidth = Math.max(inputs, outputs);
+  if (groups && (!Number.isInteger(groups.size) || groups.size < 1 || !Number.isInteger(groups.gap) || groups.gap < 1))
+    throw new RangeError('Groups need a whole number of belts and of free tiles, each at least 1');
+  const minimumWidth = endsWidth(inputs, outputs, groups);
   if (width !== undefined && width < minimumWidth) throw new RangeError(`width must be at least ${minimumWidth}`);
 
   const end = performance.now() + timeLimitMs;
@@ -130,7 +135,7 @@ export async function generateBalancer(options: GenerateOptions): Promise<Balanc
     report();
   };
   const router = new Router(
-    { kind: 'route', inputs, outputs, guarantee, evenInputs, plan, tunnelGap, minimize, align, maxWidth: width },
+    { kind: 'route', inputs, outputs, guarantee, evenInputs, plan, tunnelGap, minimize, align, groups, maxWidth: width },
     runner,
     seed,
     consider,
@@ -151,6 +156,7 @@ export async function generateBalancer(options: GenerateOptions): Promise<Balanc
         maxLength: Math.min(maxLength, MAX_SOLVER_LENGTH),
         minimize,
         align,
+        groups,
         best: () => best?.layout ?? null,
         tunnelGap,
         timeLimitMs: end - performance.now(),
