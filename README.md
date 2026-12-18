@@ -114,3 +114,7 @@ pnpm format      # format everything and apply safe fixes
 `packages/core/src/catalog.generated.ts` holds the splitter networks for every size up to 8→8. Rebuild it with `pnpm --filter @factorio-balancer/core catalog`, which takes about 10 minutes.
 
 The slowest loops are written in AssemblyScript, in `packages/core/assembly`. After changing them, run `pnpm --filter @factorio-balancer/core assembly` to compile them into `src/assembly.generated.ts`. Do not put decorators such as `@inline` on plain functions there: that is not valid TypeScript, so Biome cannot read the file. The compiler inlines small functions by itself.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
