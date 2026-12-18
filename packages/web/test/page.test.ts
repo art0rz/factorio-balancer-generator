@@ -13,6 +13,7 @@ describe('the address', () => {
       outputs: 12,
       tier: 'green',
       guarantee: 'throughput-unlimited',
+      evenInputs: true,
       minimize: 'length',
       align: 'center',
       seconds: 300,

@@ -4,7 +4,7 @@
  * many more ways to succeed.
  */
 import { findFault, passesQuickCheck } from './checker.ts';
-import type { Guarantee } from './flow.ts';
+import { type Guarantee, guaranteeOf, needsEvenInputs, type Requirement } from './flow.ts';
 import { type Network, NONE, normalize, type Pair, type Splitter } from './network.ts';
 import type { Rng } from './random.ts';
 
@@ -19,6 +19,8 @@ export interface NetworkPlan {
   inputs: number;
   outputs: number;
   guarantee: Guarantee;
+  /** Also draws the same from every input. Left out when false. */
+  evenInputs?: boolean;
   colours: number;
   inputColour: number;
   outputColour: number;
@@ -45,7 +47,7 @@ export function rewire(network: Network, colours: readonly number[], rng: Rng): 
 }
 
 /** Finds interchangeable belts by merging colours for as long as random rewirings keep working. */
-function findColours(network: Network, guarantee: Guarantee, rng: Rng): number[] {
+function findColours(network: Network, requirement: Requirement, rng: Rng): number[] {
   let colours = Array.from({ length: network.arcCount }, (_, arc) => arc);
   for (const arc of network.inputs) colours[arc] = network.inputs[0];
   for (const arc of network.outputs) colours[arc] = network.outputs[0];
@@ -55,7 +57,7 @@ function findColours(network: Network, guarantee: Guarantee, rng: Rng): number[]
       const rewired = rewire(network, candidate, rng);
       // A rewiring that strands a splitter would change the splitter count.
       if (normalize(rewired)?.splitters.length !== network.splitters.length) return false;
-      if (!passesQuickCheck(rewired, guarantee, rng, i < 5 ? 10 : 25)) return false;
+      if (!passesQuickCheck(rewired, requirement, rng, i < 5 ? 10 : 25)) return false;
     }
     return true;
   };
@@ -71,8 +73,8 @@ function findColours(network: Network, guarantee: Guarantee, rng: Rng): number[]
   return colours.map((colour) => distinct.indexOf(colour));
 }
 
-export function planNetwork(network: Network, guarantee: Guarantee, rng: Rng): NetworkPlan {
-  const colours = findColours(network, guarantee, rng);
+export function planNetwork(network: Network, requirement: Requirement, rng: Rng): NetworkPlan {
+  const colours = findColours(network, requirement, rng);
   const pair = (arcs: Pair): Pair => {
     const [a, b] = arcs.map((arc) => (arc === NONE ? NONE : colours[arc]));
     return a <= b ? [a, b] : [b, a];
@@ -88,7 +90,8 @@ export function planNetwork(network: Network, guarantee: Guarantee, rng: Rng): N
   return {
     inputs: network.inputs.length,
     outputs: network.outputs.length,
-    guarantee,
+    guarantee: guaranteeOf(requirement),
+    ...(needsEvenInputs(requirement) && { evenInputs: true }),
     colours: Math.max(...colours) + 1,
     inputColour: colours[network.inputs[0]],
     outputColour: colours[network.outputs[0]],
@@ -116,7 +119,7 @@ export function networkFromPlan(plan: NetworkPlan, rng: Rng): Network {
     const outputs = Array.from({ length: plan.outputs }, () => finish(plan.outputColour));
     const network = normalize({ arcCount, splitters, inputs, outputs });
     // Some pairings cut off a part of the network, and a few rare ones do not keep the guarantee.
-    if (network?.splitters.length === splitterCount(plan) && !findFault(network, plan.guarantee)) return network;
+    if (network?.splitters.length === splitterCount(plan) && !findFault(network, plan)) return network;
   }
   throw new Error(`The ${plan.inputs}→${plan.outputs} plan does not describe a working network`);
 }

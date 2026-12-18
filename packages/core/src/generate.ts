@@ -14,6 +14,8 @@ export interface GenerateOptions {
   runner: LayoutRunner;
   /** Default: `balanced`. */
   guarantee?: Guarantee;
+  /** Also draw the same from every input when the outputs are backed up. Default: false. */
+  evenInputs?: boolean;
   /** Default: `yellow`. Higher tiers have longer underground belts. */
   tier?: Tier;
   /** Widest layout to accept. Default: no limit. A limit can make a size impossible. */
@@ -44,6 +46,7 @@ export interface Balancer {
   inputs: number;
   outputs: number;
   guarantee: Guarantee;
+  evenInputs: boolean;
   tier: Tier;
   splitters: number;
   layout: Layout;
@@ -51,9 +54,16 @@ export interface Balancer {
   provenShortest: boolean;
 }
 
-/** A short name, such as "4→3 balancer (throughput-unlimited)". */
-export const balancerName = ({ inputs, outputs, guarantee }: Balancer) =>
-  `${inputs}→${outputs} balancer${guarantee === 'balanced' ? '' : ` (${guarantee})`}`;
+/** A short name, such as "4→3 balancer (throughput-unlimited, even inputs)". */
+export const balancerName = ({
+  inputs,
+  outputs,
+  guarantee,
+  evenInputs,
+}: Pick<Balancer, 'inputs' | 'outputs' | 'guarantee' | 'evenInputs'>) => {
+  const traits = [guarantee !== 'balanced' && guarantee, evenInputs && 'even inputs'].filter(Boolean);
+  return `${inputs}→${outputs} balancer${traits.length > 0 ? ` (${traits.join(', ')})` : ''}`;
+};
 
 /** No balancer fits in the given width and length. */
 export class NoBalancerError extends Error {
@@ -83,6 +93,7 @@ export async function generateBalancer(options: GenerateOptions): Promise<Balanc
     outputs,
     runner,
     guarantee = 'balanced',
+    evenInputs = false,
     tier = 'yellow',
     minimize = 'area',
     align = 'none',
@@ -103,7 +114,11 @@ export async function generateBalancer(options: GenerateOptions): Promise<Balanc
 
   const end = performance.now() + timeLimitMs;
   const { tunnelGap } = TIERS[tier];
-  const plan = CATALOG.find((known) => known.inputs === inputs && known.outputs === outputs && known.guarantee === guarantee) ?? null;
+  const plan =
+    CATALOG.find(
+      (known) =>
+        known.inputs === inputs && known.outputs === outputs && known.guarantee === guarantee && (known.evenInputs ?? false) === evenInputs,
+    ) ?? null;
   const solverPlan = goal === 'smallest' && plan && splitterCount(plan) <= MAX_SOLVER_SPLITTERS ? plan : null;
 
   let best: Balancer | null = null;
@@ -111,11 +126,11 @@ export async function generateBalancer(options: GenerateOptions): Promise<Balanc
   const report = () => onProgress?.({ best, minimumArea });
   const consider = (layout: Layout, splitters: number) => {
     if (layout.length > maxLength || (best && !isBetter(layout, best.layout, minimize))) return;
-    best = { inputs, outputs, guarantee, tier, splitters, layout, provenShortest: false };
+    best = { inputs, outputs, guarantee, evenInputs, tier, splitters, layout, provenShortest: false };
     report();
   };
   const router = new Router(
-    { kind: 'route', inputs, outputs, guarantee, plan, tunnelGap, minimize, align, maxWidth: width },
+    { kind: 'route', inputs, outputs, guarantee, evenInputs, plan, tunnelGap, minimize, align, maxWidth: width },
     runner,
     seed,
     consider,

@@ -6,6 +6,7 @@ export interface Request {
   outputs: number;
   tier: Tier;
   guarantee: Guarantee;
+  evenInputs: boolean;
   minimize: Minimize;
   align: Align;
   seconds: number;
@@ -19,6 +20,7 @@ export const DEFAULT_REQUEST: Request = {
   outputs: 4,
   tier: 'yellow',
   guarantee: 'balanced',
+  evenInputs: false,
   minimize: 'area',
   align: 'none',
   seconds: 30,
@@ -39,6 +41,7 @@ export function parseRequest(query: string): Request {
     outputs: wholeNumber(params.get('out')) ?? DEFAULT_REQUEST.outputs,
     tier: tier !== null && Object.hasOwn(TIERS, tier) ? (tier as Tier) : DEFAULT_REQUEST.tier,
     guarantee: params.has('unlimited') ? 'throughput-unlimited' : 'balanced',
+    evenInputs: params.has('even'),
     minimize: MINIMIZE.find((what) => what === params.get('min')) ?? DEFAULT_REQUEST.minimize,
     align: ALIGNMENTS.find((where) => where === params.get('align')) ?? DEFAULT_REQUEST.align,
     seconds: seconds !== null && SEARCH_TIMES.includes(seconds) ? seconds : DEFAULT_REQUEST.seconds,
@@ -51,6 +54,7 @@ export function formatRequest(request: Request): string {
   const params = new URLSearchParams({ in: String(request.inputs), out: String(request.outputs) });
   if (request.tier !== DEFAULT_REQUEST.tier) params.set('tier', request.tier);
   if (request.guarantee === 'throughput-unlimited') params.set('unlimited', '');
+  if (request.evenInputs) params.set('even', '');
   if (request.minimize !== DEFAULT_REQUEST.minimize) params.set('min', request.minimize);
   if (request.align !== DEFAULT_REQUEST.align) params.set('align', request.align);
   if (request.seconds !== DEFAULT_REQUEST.seconds) params.set('seconds', String(request.seconds));

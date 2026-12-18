@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { decodeBlueprint, encodeBlueprint, toBlueprint } from '../src/blueprint.ts';
 import { CATALOG } from '../src/catalog.generated.ts';
-import { meetsGuarantee } from '../src/flow.ts';
-import { type Balancer, generateBalancer, NoBalancerError } from '../src/generate.ts';
+import { drawsEvenly, meetsGuarantee } from '../src/flow.ts';
+import { type Balancer, balancerName, generateBalancer, NoBalancerError } from '../src/generate.ts';
 import { checkLayout, runLayoutJob } from '../src/layout/job.ts';
 import { areaOf, DIRECTIONS, type Entity, type Layout, splitterTiles } from '../src/layout/layout.ts';
 import { surfaceTunnels, trimSides } from '../src/layout/tidy.ts';
@@ -12,7 +12,7 @@ import { createNodeRunner } from '../src/node.ts';
 import { createInlineRunner } from '../src/runner.ts';
 
 const planFor = (inputs: number, outputs: number) =>
-  CATALOG.find((plan) => plan.inputs === inputs && plan.outputs === outputs && plan.guarantee === 'balanced')!;
+  CATALOG.find((plan) => plan.inputs === inputs && plan.outputs === outputs && plan.guarantee === 'balanced' && !plan.evenInputs)!;
 const entity = (kind: Entity['kind'], x: number, y: number, direction: Entity['direction']): Entity => ({ kind, x, y, direction });
 const layoutOf = (width: number, length: number, columns: number[], entities: Entity[]): Layout => ({
   width,
@@ -168,6 +168,20 @@ describe('generateBalancer', () => {
     },
     60_000,
   );
+
+  test('draws evenly from every input when asked', async () => {
+    const runner = createNodeRunner();
+    try {
+      const balancer = await generateBalancer({ inputs: 3, outputs: 2, evenInputs: true, timeLimitMs: 3_000, runner });
+      expect(balancerName(balancer)).toBe('3→2 balancer (even inputs)');
+      expect(drawsEvenly(traceLayout(balancer.layout).network)).toBe(true);
+      expect(() => checkLayout(balancer.layout, balancer)).not.toThrow();
+      const plain = await generateBalancer({ inputs: 3, outputs: 2, timeLimitMs: 3_000, runner });
+      expect(() => checkLayout(plain.layout, { ...plain, evenInputs: true })).toThrow('evenly');
+    } finally {
+      runner.dispose();
+    }
+  }, 60_000);
 
   test('never goes over the width limit', async () => {
     const runner = createNodeRunner();

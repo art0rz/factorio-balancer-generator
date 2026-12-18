@@ -27,6 +27,7 @@ const fields = {
   width: element<HTMLInputElement>('width'),
   length: element<HTMLInputElement>('length'),
 };
+const evenInputs = element<HTMLInputElement>('even-inputs');
 const minimize = element<HTMLSelectElement>('minimize');
 const align = element<HTMLSelectElement>('align');
 const seconds = element<HTMLSelectElement>('seconds');
@@ -70,6 +71,7 @@ let clock: ReturnType<typeof setInterval> | undefined;
 
 function fillForm(request: Request): void {
   for (const [name, input] of Object.entries(fields)) input.value = String(request[name as keyof typeof fields] ?? '');
+  evenInputs.checked = request.evenInputs;
   minimize.value = request.minimize;
   align.value = request.align;
   seconds.value = String(request.seconds);
@@ -97,6 +99,7 @@ function readForm(): Request | null {
     ...numbers,
     tier: data.get('tier') as Tier,
     guarantee: data.get('guarantee') as Guarantee,
+    evenInputs: evenInputs.checked,
     minimize: minimize.value as Minimize,
     align: align.value as Align,
     seconds: Number(seconds.value),
@@ -122,6 +125,7 @@ async function generate(request: Request): Promise<void> {
       outputs: request.outputs,
       tier: request.tier,
       guarantee: request.guarantee,
+      evenInputs: request.evenInputs,
       minimize: request.minimize,
       align: request.align,
       ...(request.width !== null && { width: request.width }),

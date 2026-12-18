@@ -41,7 +41,7 @@ describe('routeNetwork', () => {
   test.each(['left', 'center'] as const)(
     'puts the outputs in line with the inputs: %s',
     (align) => {
-      for (const plan of CATALOG.filter(({ inputs, outputs }) => inputs <= 8 && outputs <= 8)) {
+      for (const plan of CATALOG.filter(({ evenInputs }) => !evenInputs)) {
         const network = networkFromPlan(plan, createRng(1));
         for (const timeLimitMs of [0, 20]) {
           const layout = routeNetwork(network, { tunnelGap: 4, seed: 1, timeLimitMs, align })!;

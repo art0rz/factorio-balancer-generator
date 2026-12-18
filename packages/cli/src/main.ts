@@ -21,6 +21,7 @@ import { Command, InvalidArgumentError, Option } from 'commander';
 
 interface CliOptions {
   throughputUnlimited?: true;
+  evenInputs?: true;
   tier: Tier;
   minimize: Minimize;
   align: Align;
@@ -50,6 +51,7 @@ new Command('factorio-balancer')
   .argument('<inputs>', 'number of input belts', wholeNumber)
   .argument('<outputs>', 'number of output belts', wholeNumber)
   .option('-u, --throughput-unlimited', 'keep full throughput even when some belts are blocked (makes larger balancers)')
+  .option('-e, --even-inputs', 'also take the same from every input when the outputs back up (makes larger balancers)')
   .addOption(new Option('-t, --tier <tier>', 'belt tier').choices(Object.keys(TIERS)).default('yellow'))
   .addOption(new Option('-m, --minimize <what>', 'what to make as small as possible').choices(MINIMIZE).default('area'))
   .addOption(
@@ -81,6 +83,7 @@ async function run(inputs: number, outputs: number, options: CliOptions): Promis
       outputs,
       runner,
       guarantee: options.throughputUnlimited ? 'throughput-unlimited' : 'balanced',
+      evenInputs: options.evenInputs ?? false,
       tier: options.tier,
       minimize: options.minimize,
       align: options.align,

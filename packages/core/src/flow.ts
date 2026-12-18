@@ -2,7 +2,7 @@
  * Steady-state flow through a splitter network, following Couëtoux, Gastaldi and Naves,
  * "The steady-states of splitter networks" (arXiv 2404.05472). Flow 1 is one full belt.
  */
-import { type Network, NONE } from './network.ts';
+import { type Network, NONE, reverseNetwork } from './network.ts';
 import { createRng, type Rng } from './random.ts';
 
 /**
@@ -12,6 +12,15 @@ import { createRng, type Rng } from './random.ts';
  *   whichever belts are blocked.
  */
 export type Guarantee = 'balanced' | 'throughput-unlimited';
+
+/**
+ * What a network must do: meet its guarantee and, with `evenInputs`, also draw the same from every
+ * input when the outputs are backed up. A guarantee alone means no even inputs.
+ */
+export type Requirement = Guarantee | { guarantee: Guarantee; evenInputs?: boolean | undefined };
+
+export const guaranteeOf = (requirement: Requirement): Guarantee => (typeof requirement === 'string' ? requirement : requirement.guarantee);
+export const needsEvenInputs = (requirement: Requirement): boolean => typeof requirement !== 'string' && requirement.evenInputs === true;
 
 const SETTLED = 1e-12;
 const TOLERANCE = 1e-6;
@@ -205,10 +214,21 @@ export function canTestEveryCombination(inputs: number, outputs: number, guarant
 }
 
 /**
- * Tests a network against a guarantee: every on/off combination of belts when there are at most
+ * Whether, with every input full, each input gives the same flow whichever outputs are blocked.
+ * Splitters treat their inputs as they treat their outputs, so this is balance with every belt
+ * turned around.
+ */
+export function drawsEvenly(network: Network, seed = 1): boolean {
+  return meetsGuarantee(reverseNetwork(network), 'balanced', seed);
+}
+
+/**
+ * Tests a network against a requirement: every on/off combination of belts when there are at most
  * 65,536, plus random partial loads. This is a numerical test, not a proof.
  */
-export function meetsGuarantee(network: Network, guarantee: Guarantee, seed = 1): boolean {
+export function meetsGuarantee(network: Network, requirement: Requirement, seed = 1): boolean {
+  const guarantee = guaranteeOf(requirement);
+  if (needsEvenInputs(requirement) && !drawsEvenly(network, seed)) return false;
   const rng = createRng(seed);
   const inputs = network.inputs.length;
   const outputs = network.outputs.length;

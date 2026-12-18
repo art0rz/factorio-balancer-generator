@@ -1,4 +1,4 @@
-import { type Guarantee, meetsGuarantee } from '../flow.ts';
+import { drawsEvenly, type Guarantee, meetsGuarantee } from '../flow.ts';
 import type { Minimize } from '../minimize.ts';
 import { type NetworkPlan, networkFromPlan, splitterCount } from '../plan.ts';
 import { createRng } from '../random.ts';
@@ -28,6 +28,7 @@ export interface RouteJob {
   inputs: number;
   outputs: number;
   guarantee: Guarantee;
+  evenInputs?: boolean | undefined;
   plan: NetworkPlan | null;
   tunnelGap: number;
   minimize: Minimize;
@@ -80,17 +81,28 @@ function route(job: RouteJob): LayoutJobResult {
   const end = performance.now() + timeLimitMs;
   const network = plan
     ? networkFromPlan(plan, createRng(seed))
-    : synthesizeNetwork(inputs, outputs, guarantee, { seed, timeLimitMs: timeLimitMs * NETWORK_TIME });
+    : synthesizeNetwork(inputs, outputs, job, { seed, timeLimitMs: timeLimitMs * NETWORK_TIME });
   const layout = routeNetwork(network, { ...job, timeLimitMs: end - performance.now() });
   if (!layout) return { status: 'impossible' };
   const splitters = network.splitters.length;
-  return { status: 'found', layout: checkLayout(layout, { inputs, outputs, guarantee, splitters, align: job.align }), splitters };
+  return {
+    status: 'found',
+    layout: checkLayout(layout, { inputs, outputs, guarantee, evenInputs: job.evenInputs, splitters, align: job.align }),
+    splitters,
+  };
 }
 
 /** Tidies a layout and verifies it from its entities alone. Removes unused belts, needless tunnels and empty sides. */
 export function checkLayout(
   layout: Layout,
-  expected: { inputs: number; outputs: number; guarantee: Guarantee; splitters: number; align?: Align | undefined },
+  expected: {
+    inputs: number;
+    outputs: number;
+    guarantee: Guarantee;
+    evenInputs?: boolean | undefined;
+    splitters: number;
+    align?: Align | undefined;
+  },
 ): Layout {
   const { unused } = traceLayout(layout);
   const useful = { ...layout, entities: layout.entities.filter((entity) => !unused.includes(entity)) };
@@ -103,5 +115,6 @@ export function checkLayout(
     throw new LayoutError('The outputs are not in line with the inputs');
   if (network.splitters.length !== expected.splitters) throw new LayoutError('Wrong number of splitters');
   if (!meetsGuarantee(network, expected.guarantee)) throw new LayoutError(`The layout is not ${expected.guarantee}`);
+  if (expected.evenInputs && !drawsEvenly(network)) throw new LayoutError('The layout does not draw evenly from every input');
   return clean;
 }

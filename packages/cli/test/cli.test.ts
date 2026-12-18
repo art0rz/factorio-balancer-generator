@@ -36,6 +36,11 @@ test('lines up the outputs with the inputs', async () => {
   expect(layout.outputColumns[0] - layout.inputColumns[0]).toBe(-1);
 }, 60_000);
 
+test('draws evenly from every input', async () => {
+  const { stderr } = await run('3', '2', '--even-inputs', '-l', '3');
+  expect(stderr).toContain('3→2 balancer (even inputs)');
+}, 60_000);
+
 test('explains bad input', async () => {
   expect(await run('1', '1')).toMatchObject({ code: 1, stdout: '', stderr: 'error: A single belt needs no balancer\n' });
   expect((await run('4', 'x')).stderr).toContain('whole number');

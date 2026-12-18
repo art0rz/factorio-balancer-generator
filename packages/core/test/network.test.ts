@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { CATALOG } from '../src/catalog.generated.ts';
 import { findFault, hasFault, passesQuickCheck } from '../src/checker.ts';
-import { meetsGuarantee, steadyState } from '../src/flow.ts';
+import { drawsEvenly, meetsGuarantee, steadyState } from '../src/flow.ts';
 import {
   buildNetwork,
   buildUniversalNetwork,
@@ -12,7 +12,7 @@ import {
   removeSplitter,
   reverseNetwork,
 } from '../src/network.ts';
-import { splitterCount } from '../src/plan.ts';
+import { networkFromPlan, splitterCount } from '../src/plan.ts';
 import { createRng } from '../src/random.ts';
 import { synthesizeNetwork } from '../src/synthesize.ts';
 
@@ -150,12 +150,65 @@ describe('synthesizeNetwork', () => {
     expect(meetsGuarantee(network, 'balanced')).toBe(true);
     expect(network.splitters.length).toBeLessThanOrEqual(splitters);
   });
+
+  test.each([
+    [3, 2, 'balanced', 6],
+    [2, 3, 'balanced', 6],
+    [5, 3, 'throughput-unlimited', 18],
+    [4, 7, 'balanced', 16],
+    [5, 1, 'throughput-unlimited', 10],
+  ] as const)('finds a small %i→%i %s balancer with even inputs', (inputs, outputs, guarantee, splitters) => {
+    const network = synthesizeNetwork(inputs, outputs, { guarantee, evenInputs: true }, { attempts: 8 });
+    expect(meetsGuarantee(network, guarantee)).toBe(true);
+    expect(drawsEvenly(network)).toBe(true);
+    expect(network.splitters.length).toBeLessThanOrEqual(splitters);
+  });
+
+  test('gives a network with even inputs even without time to shrink it', () => {
+    for (const [inputs, outputs] of [
+      [16, 9],
+      [9, 16],
+    ]) {
+      const requirement = { guarantee: 'balanced', evenInputs: true } as const;
+      const network = synthesizeNetwork(inputs, outputs, requirement, { timeLimitMs: 0 });
+      expect(passesQuickCheck(network, requirement, createRng(2), 100)).toBe(true);
+    }
+  }, 60_000);
+});
+
+describe('drawsEvenly', () => {
+  test('a splitter takes the same from both inputs', () => {
+    expect(drawsEvenly(splitter)).toBe(true);
+  });
+
+  test('is balance with every belt turned around', () => {
+    // Merging 4 belts with 3 splitters in a row takes half from the last one.
+    const chain: Network = {
+      arcCount: 7,
+      splitters: [
+        { in: [0, 1], out: [4, NONE] },
+        { in: [4, 2], out: [5, NONE] },
+        { in: [5, 3], out: [6, NONE] },
+      ],
+      inputs: [0, 1, 2, 3],
+      outputs: [6],
+    };
+    expect(meetsGuarantee(chain, 'balanced')).toBe(true);
+    expect(drawsEvenly(chain)).toBe(false);
+    expect(meetsGuarantee(reverseNetwork(chain), 'balanced')).toBe(false);
+    expect(drawsEvenly(benes(4))).toBe(true);
+    expect(meetsGuarantee(chain, { guarantee: 'balanced', evenInputs: true })).toBe(false);
+  });
 });
 
 describe('catalog', () => {
-  test('covers every size up to 8→8 for both guarantees', () => {
-    expect(new Set(CATALOG.map((plan) => `${plan.guarantee} ${plan.inputs} ${plan.outputs}`)).size).toBe(126);
+  test('covers every size up to 8→8 for both guarantees, with and without even inputs', () => {
+    expect(new Set(CATALOG.map((plan) => `${plan.guarantee} ${plan.evenInputs} ${plan.inputs} ${plan.outputs}`)).size).toBe(252);
   });
+
+  test('has networks with even inputs where it says so', () => {
+    for (const plan of CATALOG.filter(({ evenInputs }) => evenInputs)) expect(drawsEvenly(networkFromPlan(plan, createRng(1)))).toBe(true);
+  }, 60_000);
 
   test('has matching colour totals: every belt has one start and one end', () => {
     for (const plan of CATALOG) {
@@ -180,6 +233,10 @@ test('a fault describes a load that the network fails under, and others do not',
   expect(hasFault(butterfly(4), [throughput])).toBe(true);
   expect(hasFault(benes(4), [throughput])).toBe(false);
   expect(findFault(benes(4), 'throughput-unlimited')).toBeNull();
+  const uneven = findFault(butterfly(4), { guarantee: 'balanced', evenInputs: true });
+  expect(uneven?.broken ?? 'none').toBe(
+    findFault(butterfly(4), 'balanced') ? 'balance' : drawsEvenly(butterfly(4)) ? 'none' : 'input-balance',
+  );
 });
 
 test('the fast checker agrees with the simulation, for good and broken networks', () => {
@@ -188,24 +245,27 @@ test('the fast checker agrees with the simulation, for good and broken networks'
   for (let i = 0; i < 1500; i++) {
     const inputs = 1 + rng.int(6);
     const outputs = 1 + rng.int(6);
-    const guarantee = rng.int(2) === 0 ? 'balanced' : 'throughput-unlimited';
+    const requirement = { guarantee: rng.int(2) === 0 ? 'balanced' : 'throughput-unlimited', evenInputs: rng.int(2) === 0 } as const;
     const construction = rng.int(2) === 0 ? 'butterfly' : 'benes';
     let network: Network | null = buildNetwork(inputs, outputs, { construction, width: 8, order: rng.shuffle });
     for (let broken = rng.int(3); network && broken > 0; broken--) network = removeArc(network, rng.int(network.arcCount)) ?? network;
     if (!network) continue;
-    const works = meetsGuarantee(network, guarantee, i);
-    const fault = findFault(network, guarantee, i);
+    const works = meetsGuarantee(network, requirement, i);
+    const fault = findFault(network, requirement, i);
     expect(fault === null).toBe(works);
     verdicts[`${works}`]++;
     if (!fault) continue;
     expect(hasFault(network, [fault])).toBe(true);
-    // The simulation must agree on this very load.
-    const flow = steadyState(network, [...fault.supply], [...fault.demand])!;
-    const received = network.outputs.map((arc) => flow[arc]);
+    // The simulation must agree on this very load. A load for the inputs is one with every belt turned around.
+    const isForInputs = fault.broken === 'input-balance';
+    const [supply, demand] = isForInputs ? [fault.demand, fault.supply] : [fault.supply, fault.demand];
+    const flow = steadyState(network, [...supply], [...demand])!;
+    const ends = isForInputs ? network.inputs : network.outputs;
+    const received = ends.map((arc) => flow[arc]);
     const total = (values: Iterable<number>) => [...values].reduce((sum, value) => sum + value, 0);
-    const possible = Math.min(total(fault.supply), total(fault.demand));
+    const possible = Math.min(total(supply), total(demand));
     if (fault.broken === 'throughput') expect(total(received)).toBeLessThan(possible - 1e-7);
-    else expect(Math.max(...received.map((value) => Math.abs(value - possible / outputs)))).toBeGreaterThan(1e-7);
+    else expect(Math.max(...received.map((value) => Math.abs(value - possible / ends.length)))).toBeGreaterThan(1e-7);
   }
   expect(Math.min(verdicts.true, verdicts.false)).toBeGreaterThan(100);
 }, 60_000);

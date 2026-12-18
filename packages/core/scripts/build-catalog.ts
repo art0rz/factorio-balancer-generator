@@ -1,11 +1,13 @@
 /**
  * Searches for small networks for every size up to 8→8 and writes src/catalog.generated.ts.
+ * Networks already in the catalog are kept, unless --all is given.
  *
- *   node scripts/build-catalog.ts [seconds per network]
+ *   node scripts/build-catalog.ts [seconds per network] [--all]
  */
 import { writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker } from 'node:worker_threads';
+import { CATALOG } from '../src/catalog.generated.ts';
 import type { Guarantee } from '../src/flow.ts';
 import { type NetworkPlan, planNetwork, splitterCount } from '../src/plan.ts';
 import { createRng } from '../src/random.ts';
@@ -17,41 +19,51 @@ interface Task {
   inputs: number;
   outputs: number;
   guarantee: Guarantee;
+  evenInputs: boolean;
   seconds: number;
 }
+
+const nameOf = ({ inputs, outputs, guarantee, evenInputs }: Omit<Task, 'seconds'>) =>
+  `${guarantee}${evenInputs ? ' even' : ''} ${inputs}x${outputs}`;
 
 /** Fewer splitters first; then fewer colours and kinds, which makes layouts much faster to find. */
 const difficulty = (plan: NetworkPlan) => splitterCount(plan) * 1e6 + plan.colours * 1e3 + plan.kinds.length;
 
-function solve({ inputs, outputs, guarantee, seconds }: Task): NetworkPlan | null {
+function solve({ inputs, outputs, guarantee, evenInputs, seconds }: Task): NetworkPlan | null {
   const end = performance.now() + seconds * 1000;
   let best: NetworkPlan | null = null;
   for (let seed = 1; seed <= 2000 && performance.now() < end; seed++) {
     // Eight attempts cover every starting shape; small sizes finish long before the limit.
-    const network = synthesizeNetwork(inputs, outputs, guarantee, { attempts: 8, seed });
+    const network = synthesizeNetwork(inputs, outputs, { guarantee, evenInputs }, { attempts: 8, seed });
     if (best && network.splitters.length > splitterCount(best)) continue;
-    const plan = planNetwork(network, guarantee, createRng(1));
+    const plan = planNetwork(network, { guarantee, evenInputs }, createRng(1));
     if (!best || difficulty(plan) < difficulty(best)) best = plan;
   }
   return best;
 }
 
 if (isMainThread) {
-  const seconds = Number(process.argv[2] ?? 60);
+  const seconds = Number(process.argv.find((arg) => /^\d/.test(arg)) ?? 60);
   const tasks: Task[] = [];
-  for (const guarantee of ['balanced', 'throughput-unlimited'] as const) {
-    for (let inputs = MAX_SIZE; inputs >= 1; inputs--) {
-      for (let outputs = MAX_SIZE; outputs >= 1; outputs--) if (inputs + outputs > 2) tasks.push({ inputs, outputs, guarantee, seconds });
+  for (const evenInputs of [false, true]) {
+    for (const guarantee of ['balanced', 'throughput-unlimited'] as const) {
+      for (let inputs = MAX_SIZE; inputs >= 1; inputs--) {
+        for (let outputs = MAX_SIZE; outputs >= 1; outputs--)
+          if (inputs + outputs > 2) tasks.push({ inputs, outputs, guarantee, evenInputs, seconds });
+      }
     }
   }
   const plans = new Map<string, NetworkPlan>();
+  if (!process.argv.includes('--all'))
+    for (const plan of CATALOG) plans.set(nameOf({ ...plan, evenInputs: plan.evenInputs ?? false }), plan);
+  const missing = tasks.filter((task) => !plans.has(nameOf(task)));
   let next = 0;
   await Promise.all(
     Array.from({ length: Math.max(1, availableParallelism() - 2) }, async () => {
       const worker = new Worker(new URL(import.meta.url));
-      while (next < tasks.length) {
-        const task = tasks[next++];
-        const name = `${task.guarantee} ${task.inputs}x${task.outputs}`;
+      while (next < missing.length) {
+        const task = missing[next++];
+        const name = nameOf(task);
         const plan = await new Promise<NetworkPlan | null>((resolve, reject) => {
           worker.once('message', resolve);
           worker.once('error', reject);
@@ -63,9 +75,25 @@ if (isMainThread) {
       await worker.terminate();
     }),
   );
+  // A throughput-unlimited network is balanced too, and one with even inputs also does without.
+  // Either is sometimes smaller.
+  const satisfies = (plan: NetworkPlan, task: Task) =>
+    (plan.guarantee === task.guarantee || plan.guarantee === 'throughput-unlimited') && (!task.evenInputs || plan.evenInputs === true);
+  const found = [...plans.values()];
+  for (const task of tasks) {
+    const candidates = found.filter((plan) => plan.inputs === task.inputs && plan.outputs === task.outputs && satisfies(plan, task));
+    if (candidates.length === 0) continue;
+    const own = plans.get(nameOf(task));
+    const { evenInputs: _, ...best } = candidates.reduce((a, b) => (difficulty(b) < difficulty(a) ? b : a));
+    if (own && difficulty(own) <= difficulty(best)) continue;
+    plans.set(nameOf(task), { ...best, guarantee: task.guarantee, ...(task.evenInputs && { evenInputs: true }) });
+  }
   const lines = tasks.flatMap((task) => {
-    const plan = plans.get(`${task.guarantee} ${task.inputs}x${task.outputs}`);
-    return plan ? [`  ${JSON.stringify(plan)},`] : [];
+    const plan = plans.get(nameOf(task));
+    if (!plan) return [];
+    // Always the same order of fields, so that unchanged plans give unchanged lines.
+    const { inputs, outputs, guarantee, evenInputs, colours, inputColour, outputColour, kinds } = plan;
+    return [`  ${JSON.stringify({ inputs, outputs, guarantee, evenInputs, colours, inputColour, outputColour, kinds })},`];
   });
   writeFileSync(
     new URL('../src/catalog.generated.ts', import.meta.url),

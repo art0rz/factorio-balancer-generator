@@ -429,7 +429,7 @@ progress::-moz-progress-bar {
     flex: none;
     max-height: 80dvh;
   }
-  input:not([type='radio']),
+  input:not([type='radio'], [type='checkbox']),
   select,
   button,
   .button {

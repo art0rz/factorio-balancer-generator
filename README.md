@@ -31,6 +31,7 @@ The blueprint string goes to standard output, progress and a preview to standard
 | Option | Meaning |
 | --- | --- |
 | `-u`, `--throughput-unlimited` | Keep full throughput even when some belts are blocked. Makes larger balancers |
+| `-e`, `--even-inputs` | Also take the same from every input when the outputs back up. Makes larger balancers |
 | `-t`, `--tier` | `yellow`, `red`, `blue` or `green` (Space Age) |
 | `-m`, `--minimize` | `area` (default), `length`, `width` or `materials`: the least space, the shortest, the narrowest or the cheapest |
 | `-a`, `--align` | `left` or `center`: outputs in line with the inputs. For the right edges, mirror the blueprint in the game |
