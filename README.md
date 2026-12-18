@@ -22,7 +22,7 @@ You pick one of three guarantees. Each one includes the ones before it:
 
 "Even inputs" can be added to any of them: the balancer then also draws the same from every input when the outputs back up.
 
-Every layout is checked before it is returned: the splitter network is rebuilt from the placed entities alone, and its flow is simulated under many loads. These are numerical tests, not proofs. The two lanes of a belt are not balanced separately. Blueprints are checked in the Factorio Blueprint Editor, not in the game itself.
+Every layout is checked before it is returned: the splitter network is rebuilt from the placed entities alone, and its flow is simulated under many loads. These are numerical tests, not proofs. The two lanes of a belt are not balanced separately.
 
 See [docs/design.md](docs/design.md) for how the generator works.
 
