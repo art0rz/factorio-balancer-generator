@@ -1,0 +1,2 @@
+# Lint and format-check only the files being committed. To fix what it finds, run: pnpm format
+pnpm exec biome check --staged --error-on-warnings --no-errors-on-unmatched
