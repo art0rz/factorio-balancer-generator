@@ -2,6 +2,7 @@ import '@fontsource/titillium-web/400.css';
 import '@fontsource/titillium-web/600.css';
 import './style.css';
 import {
+  type Align,
   type Balancer,
   balancerName,
   browserWorker,
@@ -27,6 +28,7 @@ const fields = {
   length: element<HTMLInputElement>('length'),
 };
 const minimize = element<HTMLSelectElement>('minimize');
+const align = element<HTMLSelectElement>('align');
 const seconds = element<HTMLSelectElement>('seconds');
 const problem = element('problem');
 const status = element('status');
@@ -69,6 +71,7 @@ let clock: ReturnType<typeof setInterval> | undefined;
 function fillForm(request: Request): void {
   for (const [name, input] of Object.entries(fields)) input.value = String(request[name as keyof typeof fields] ?? '');
   minimize.value = request.minimize;
+  align.value = request.align;
   seconds.value = String(request.seconds);
   for (const name of ['tier', 'guarantee'] as const)
     form.querySelector<HTMLInputElement>(`[name=${name}][value=${request[name]}]`)!.checked = true;
@@ -95,6 +98,7 @@ function readForm(): Request | null {
     tier: data.get('tier') as Tier,
     guarantee: data.get('guarantee') as Guarantee,
     minimize: minimize.value as Minimize,
+    align: align.value as Align,
     seconds: Number(seconds.value),
   };
 }
@@ -119,6 +123,7 @@ async function generate(request: Request): Promise<void> {
       tier: request.tier,
       guarantee: request.guarantee,
       minimize: request.minimize,
+      align: request.align,
       ...(request.width !== null && { width: request.width }),
       ...(request.length !== null && { maxLength: request.length }),
       timeLimitMs: request.seconds * 1000,

@@ -6,7 +6,7 @@ import type { Minimize } from '../minimize.ts';
 import type { Network } from '../network.ts';
 import { createRng, type Rng } from '../random.ts';
 import { ChannelRouter } from './channels.ts';
-import type { Layout } from './layout.ts';
+import { type Align, type Layout, outputOffset } from './layout.ts';
 import { Measurer } from './measurer.ts';
 import { assignRows, createPlacement, findEnds, mutate, neededWidth, type Placement } from './placement.ts';
 
@@ -19,6 +19,8 @@ export interface RouteOptions {
   maxWidth?: number | undefined;
   /** Default: `area`. */
   minimize?: Minimize;
+  /** Default: `none`. */
+  align?: Align | undefined;
 }
 
 /** Extra width, as a share of the narrowest possible. Which one gives the best layout varies, so the seed picks one. */
@@ -31,7 +33,7 @@ const EXTRA_WIDTHS: Record<Minimize, number[]> = {
 
 /** Null only if the network does not fit in `maxWidth`. */
 export function routeNetwork(network: Network, options: RouteOptions): Layout | null {
-  const { tunnelGap, seed, timeLimitMs, maxWidth = Infinity, minimize = 'area' } = options;
+  const { tunnelGap, seed, timeLimitMs, maxWidth = Infinity, minimize = 'area', align = 'none' } = options;
   const end = performance.now() + timeLimitMs;
   const rng = createRng(seed);
   const ends = findEnds(network);
@@ -50,7 +52,15 @@ export function routeNetwork(network: Network, options: RouteOptions): Layout | 
   if (!rows) return null;
   width = Math.min(maxWidth, Math.ceil(width * (1 + EXTRA_WIDTHS[minimize][seed % EXTRA_WIDTHS[minimize].length])));
   const router = new ChannelRouter(width, network.arcCount, tunnelGap);
-  return router.build(improve(createPlacement(network, ends, rows, width), tunnelGap, end, rng), tunnelGap);
+  return router.build(
+    improve(
+      createPlacement(network, ends, rows, width, outputOffset(network.inputs.length, network.outputs.length, align)),
+      tunnelGap,
+      end,
+      rng,
+    ),
+    tunnelGap,
+  );
 }
 
 /**

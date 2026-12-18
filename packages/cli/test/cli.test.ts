@@ -30,6 +30,12 @@ test('minimizes what is asked for', async () => {
   expect((await run('4', '4', '--minimize', 'height')).stderr).toContain('Allowed choices are area, length, width, materials');
 }, 60_000);
 
+test('lines up the outputs with the inputs', async () => {
+  const { stdout } = await run('2', '4', '--align', 'center', '--format', 'json', '--quiet', '-l', '3');
+  const { layout } = JSON.parse(stdout);
+  expect(layout.outputColumns[0] - layout.inputColumns[0]).toBe(-1);
+}, 60_000);
+
 test('explains bad input', async () => {
   expect(await run('1', '1')).toMatchObject({ code: 1, stdout: '', stderr: 'error: A single belt needs no balancer\n' });
   expect((await run('4', 'x')).stderr).toContain('whole number');

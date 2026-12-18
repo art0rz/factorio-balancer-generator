@@ -2,7 +2,7 @@ import { TUNNEL_PIECE_COST } from '../minimize.ts';
 import { NONE } from '../network.ts';
 import type { NetworkPlan } from '../plan.ts';
 import { Cnf } from './cnf.ts';
-import { DIRECTIONS, type Direction, DX, DY, type Entity, type Layout, opposite, rightOf } from './layout.ts';
+import { type Align, DIRECTIONS, type Direction, DX, DY, type Entity, type Layout, opposite, outputOffset, rightOf } from './layout.ts';
 
 export interface GridSize {
   width: number;
@@ -44,9 +44,13 @@ interface Tile {
  * First and last rows that could simply be deleted are forbidden: a problem without a solution
  * therefore says nothing about shorter grids.
  *
- * `maxBeltCost` limits what belts and tunnels together may cost.
+ * `maxBeltCost` limits what belts and tunnels together may cost, and `align` where the outputs go.
  */
-export function encodeLayout(plan: NetworkPlan, { width, length, tunnelGap }: GridSize, maxBeltCost = Infinity): Encoding {
+export function encodeLayout(
+  plan: NetworkPlan,
+  { width, length, tunnelGap }: GridSize,
+  { maxBeltCost = Infinity, align = 'none' }: { maxBeltCost?: number | undefined; align?: Align | undefined } = {},
+): Encoding {
   const cnf = new Cnf();
   const colourBits = Math.max(1, Math.ceil(Math.log2(plan.colours)));
   const tiles: Tile[] = Array.from({ length: width * length }, () => ({
@@ -81,8 +85,13 @@ export function encodeLayout(plan: NetworkPlan, { width, length, tunnelGap }: Gr
   const unusedInputs = hasUnused('in');
   const unusedOutputs = hasUnused('out');
 
-  const inputColumns = encodeColumns(cnf, plan.inputs, width);
-  const outputColumns = encodeColumns(cnf, plan.outputs, width);
+  const inputs = encodeColumns(cnf, plan.inputs, width);
+  const outputs = encodeColumns(cnf, plan.outputs, width);
+  const inputColumns = inputs.columns;
+  const outputColumns = outputs.columns;
+  const offset = outputOffset(plan.inputs, plan.outputs, align);
+  if (offset !== null)
+    inputs.starts.forEach((start, x) => cnf.add(-start, ...(outputs.starts[x + offset] ? [outputs.starts[x + offset]] : [])));
 
   const encodeTile = (x: number, y: number) => {
     const tile = tileAt(x, y)!;
@@ -262,10 +271,10 @@ export function encodeLayout(plan: NetworkPlan, { width, length, tunnelGap }: Gr
 }
 
 /** One variable per column; exactly `count` neighbouring columns are used, anywhere in the width. */
-function encodeColumns(cnf: Cnf, count: number, width: number): number[] {
+function encodeColumns(cnf: Cnf, count: number, width: number): { columns: number[]; starts: number[] } {
   const columns = cnf.variablesOf(width);
   const starts = cnf.variablesOf(width - count + 1);
   cnf.exactlyOne(starts);
   starts.forEach((start, offset) => columns.forEach((column, x) => cnf.add(-start, x >= offset && x < offset + count ? column : -column)));
-  return columns;
+  return { columns, starts };
 }

@@ -54,6 +54,7 @@ async function search(runner: LayoutRunner, options: Partial<SearchOptions> = {}
     maxWidth: 8,
     maxLength: 10,
     minimize,
+    align: 'none',
     best: () => layouts.reduce<Layout | null>((best, layout) => (best && !isBetter(layout, best, minimize) ? best : layout), null),
     tunnelGap: 4,
     timeLimitMs: 1e9,
@@ -182,6 +183,13 @@ describe('what to minimize', () => {
     await search(runner, { best: () => ofArea(20) });
     for (const job of jobs) expect(job.maxBeltCost).toBeUndefined();
   });
+});
+
+test('passes the alignment to every job', async () => {
+  const { runner, jobs } = fakeSolver(() => IMPOSSIBLE);
+  await search(runner, { align: 'center' });
+  expect(jobs.length).toBeGreaterThan(0);
+  for (const job of jobs) expect(job.align).toBe('center');
 });
 
 describe('what a result changes', () => {

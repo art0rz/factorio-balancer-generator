@@ -149,6 +149,26 @@ describe('generateBalancer', () => {
     }
   }, 60_000);
 
+  test.each([
+    [2, 4, 'center', -1],
+    [5, 2, 'center', 1],
+    [5, 2, 'left', 0],
+  ] as const)(
+    'lines up %i→%i outputs with the inputs: %s',
+    async (inputs, outputs, align, offset) => {
+      const runner = createNodeRunner();
+      try {
+        const balancer = await generateBalancer({ inputs, outputs, align, timeLimitMs: 3_000, runner });
+        const { layout } = balancer;
+        expect(layout.outputColumns[0] - layout.inputColumns[0]).toBe(offset);
+        if (offset !== 0) expect(() => checkLayout(layout, { ...balancer, align: 'left' })).toThrow('not in line');
+      } finally {
+        runner.dispose();
+      }
+    },
+    60_000,
+  );
+
   test('never goes over the width limit', async () => {
     const runner = createNodeRunner();
     try {

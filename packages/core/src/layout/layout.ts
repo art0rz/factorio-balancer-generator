@@ -29,6 +29,19 @@ export interface Layout {
   entities: Entity[];
 }
 
+/**
+ * Where the outputs go: anywhere, or in line with the inputs. `left` lines up the first input and
+ * output. For the right edges, mirror the blueprint in the game.
+ */
+export const ALIGNMENTS = ['none', 'left', 'center'] as const;
+export type Align = (typeof ALIGNMENTS)[number];
+
+/** How many columns the first output is east of the first input, or null if that is free. */
+export function outputOffset(inputs: number, outputs: number, align: Align): number | null {
+  if (align === 'none') return null;
+  return align === 'left' ? 0 : Math.floor((inputs - outputs) / 2);
+}
+
 export const areaOf = ({ width, length }: Layout) => width * length;
 
 /** Both tiles of a splitter: left, then right. */

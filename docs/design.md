@@ -109,6 +109,7 @@ Lessons that shaped the code:
   - Length: the solver may go 12 columns wider than the belts. 3→5 then takes 7 to 9 rows, against 11 with 8 extra columns.
   - Width: most tries go to the narrowest width that is still possible. 8→8 and 4→7 then get no wider than their belts within 20 seconds. 5→5 only did in 1 of 3 runs of a minute.
   - Materials: the solver gets a cost limit as an extra rule, 3% below the best so far. That finds cheaper layouts for small sizes, such as 2→6 (85 against 94 without), and makes no difference for larger ones.
+- **Outputs can be in line with the inputs**, by their left edges or centred. The solver gets it as an extra rule. The router starts with both rows lined up and only moves them together. This makes layouts 0 to 10% larger in most cases (8→8: 126 tiles either way, 7→5: 319 against 330, 4→4: 24 against 28). Right edges need no option of their own: mirror the blueprint in the game.
 - **Sideways belts cost more than they seem.** Raising their price in the router from 0.05 to 0.15 lines per tile made layouts 3% smaller and 3% cheaper, on average over 168 runs.
 - **The solver stops at 12 splitters.** For networks of 13 to 17, it found something in 2 of 68 tries of 100 seconds, and the router alone made slightly smaller layouts.
 - **Redundant clauses matter.** Rules for unused splitter sides are only added when a network has some; always adding them halved the number of seeds that solved 5→5 within a minute.

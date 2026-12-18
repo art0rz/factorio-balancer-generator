@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { availableParallelism } from 'node:os';
 import {
+  ALIGNMENTS,
+  type Align,
   type Balancer,
   balancerName,
   encodeBlueprint,
@@ -21,6 +23,7 @@ interface CliOptions {
   throughputUnlimited?: true;
   tier: Tier;
   minimize: Minimize;
+  align: Align;
   width?: number;
   maxLength?: number;
   timeLimit: number;
@@ -49,6 +52,11 @@ new Command('factorio-balancer')
   .option('-u, --throughput-unlimited', 'keep full throughput even when some belts are blocked (makes larger balancers)')
   .addOption(new Option('-t, --tier <tier>', 'belt tier').choices(Object.keys(TIERS)).default('yellow'))
   .addOption(new Option('-m, --minimize <what>', 'what to make as small as possible').choices(MINIMIZE).default('area'))
+  .addOption(
+    new Option('-a, --align <where>', 'put the outputs in line with the inputs: left edges, or centred')
+      .choices(ALIGNMENTS)
+      .default('none'),
+  )
   .option('-w, --width <tiles>', 'widest layout to accept; a tight limit can make a size impossible', wholeNumber)
   .option('--max-length <tiles>', 'longest layout to accept', wholeNumber)
   .option('-l, --time-limit <seconds>', 'how long to look for a better layout', positive, 60)
@@ -75,6 +83,7 @@ async function run(inputs: number, outputs: number, options: CliOptions): Promis
       guarantee: options.throughputUnlimited ? 'throughput-unlimited' : 'balanced',
       tier: options.tier,
       minimize: options.minimize,
+      align: options.align,
       ...(options.width && { width: options.width }),
       ...(options.maxLength && { maxLength: options.maxLength }),
       timeLimitMs: options.timeLimit * 1000,

@@ -39,6 +39,8 @@ export class Placement {
   readonly ends: Ends;
   readonly width: number;
   readonly rowCount: number;
+  /** The first output is this many columns east of the first input, or null if it can be anywhere. */
+  readonly outputOffset: number | null;
   /** The row of every splitter. */
   readonly rowOf: Int32Array;
   /** Per tile: what is there, and which arcs it has on its north and south side (or NONE). */
@@ -52,12 +54,13 @@ export class Placement {
   lastChanged = -1;
 
   /** Pass `tiles` to choose where most of the data is stored. */
-  constructor(network: Network, ends: Ends, width: number, rowCount: number, tiles?: Tiles) {
+  constructor(network: Network, ends: Ends, width: number, rowCount: number, outputOffset: number | null, tiles?: Tiles) {
     const size = width * rowCount;
     this.network = network;
     this.ends = ends;
     this.width = width;
     this.rowCount = rowCount;
+    this.outputOffset = outputOffset;
     this.rowOf = new Int32Array(network.splitters.length).fill(NONE);
     this.kind = tiles?.kind ?? new Int32Array(size);
     this.north = tiles?.north ?? new Int32Array(size);
@@ -95,7 +98,7 @@ export class Placement {
   }
 
   clone(tiles?: Tiles): Placement {
-    const copy = new Placement(this.network, this.ends, this.width, this.rowCount, tiles);
+    const copy = new Placement(this.network, this.ends, this.width, this.rowCount, this.outputOffset, tiles);
     copy.copyFrom(this);
     return copy;
   }
@@ -217,8 +220,14 @@ export function neededWidth(network: Network, ends: Ends, rows: readonly number[
 }
 
 /** A first arrangement: every row sorted by where its belts come from. */
-export function createPlacement(network: Network, ends: Ends, rows: readonly number[], width: number): Placement {
-  const placement = new Placement(network, ends, width, Math.max(...rows) + 2);
+export function createPlacement(
+  network: Network,
+  ends: Ends,
+  rows: readonly number[],
+  width: number,
+  outputOffset: number | null = null,
+): Placement {
+  const placement = new Placement(network, ends, width, Math.max(...rows) + 2, outputOffset);
   rows.forEach((row, i) => (placement.rowOf[i] = row));
   const passing = Array.from({ length: placement.rowCount }, (): number[] => []);
   for (let arc = 0; arc < network.arcCount; arc++) {
@@ -249,7 +258,12 @@ export function createPlacement(network: Network, ends: Ends, rows: readonly num
     },
   });
 
-  const start = Math.floor((width - network.inputs.length) / 2);
+  const inputs = network.inputs.length;
+  const outputCount = network.outputs.length;
+  // Both ends in the middle, keeping their distance if they must be in line.
+  const offset = outputOffset ?? Math.floor((inputs - outputCount) / 2);
+  const span = Math.max(inputs, offset + outputCount) - Math.min(0, offset);
+  const start = Math.floor((width - span) / 2) - Math.min(0, offset);
   fill(
     0,
     network.inputs.map((arc, i) => belt(arc, NONE, arc, start + i)),
@@ -275,7 +289,7 @@ export function createPlacement(network: Network, ends: Ends, rows: readonly num
     });
     fill(row, items);
   }
-  const end = Math.floor((width - network.outputs.length) / 2);
+  const end = outputOffset === null ? Math.floor((width - outputCount) / 2) : start + outputOffset;
   const outputs = [...network.outputs].sort((a, b) => column[a] - column[b]);
   fill(
     placement.rowCount - 1,
@@ -292,7 +306,14 @@ export function mutate(placement: Placement, rng: Rng): boolean {
   const row = rng.int(rowCount);
   const at = (x: number) => row * width + x;
   if (row === 0 || row === rowCount - 1) {
-    if (choice < 0.4) return shiftRow(placement, row, rng.int(2) === 0);
+    if (choice < 0.4) {
+      const west = rng.int(2) === 0;
+      // Ends that must stay in line move together.
+      if (placement.outputOffset === null) return shiftRow(placement, row, west);
+      const edge = west ? 0 : width - 1;
+      if (kind[edge] !== EMPTY || kind[(rowCount - 1) * width + edge] !== EMPTY) return false;
+      return shiftRow(placement, 0, west) && shiftRow(placement, rowCount - 1, west);
+    }
     const used = Array.from({ length: width }, (_, x) => at(x)).filter((tile) => kind[tile] !== EMPTY);
     placement.swap(used[rng.int(used.length)], used[rng.int(used.length)]);
     return true;

@@ -1,7 +1,7 @@
 import { CATALOG } from './catalog.generated.ts';
 import type { Guarantee } from './flow.ts';
 import type { RouteJob } from './layout/job.ts';
-import type { Layout } from './layout/layout.ts';
+import type { Align, Layout } from './layout/layout.ts';
 import { isBetter, type Minimize } from './minimize.ts';
 import { splitterCount } from './plan.ts';
 import type { LayoutRunner } from './runner.ts';
@@ -24,6 +24,8 @@ export interface GenerateOptions {
   timeLimitMs?: number;
   /** What to make as small as possible. Default: `area`. */
   minimize?: Minimize;
+  /** Where the outputs go. Default: `none`, anywhere. */
+  align?: Align;
   /** `smallest` (default) uses all the time to save space. `quick` returns after a few seconds. */
   goal?: 'quick' | 'smallest';
   seed?: number;
@@ -83,6 +85,7 @@ export async function generateBalancer(options: GenerateOptions): Promise<Balanc
     guarantee = 'balanced',
     tier = 'yellow',
     minimize = 'area',
+    align = 'none',
     goal = 'smallest',
     seed = 1,
     width,
@@ -112,7 +115,7 @@ export async function generateBalancer(options: GenerateOptions): Promise<Balanc
     report();
   };
   const router = new Router(
-    { kind: 'route', inputs, outputs, guarantee, plan, tunnelGap, minimize, maxWidth: width },
+    { kind: 'route', inputs, outputs, guarantee, plan, tunnelGap, minimize, align, maxWidth: width },
     runner,
     seed,
     consider,
@@ -132,6 +135,7 @@ export async function generateBalancer(options: GenerateOptions): Promise<Balanc
         maxWidth: Math.min(width ?? Infinity, minimumWidth + EXTRA_SOLVER_WIDTH[minimize]),
         maxLength: Math.min(maxLength, MAX_SOLVER_LENGTH),
         minimize,
+        align,
         best: () => best?.layout ?? null,
         tunnelGap,
         timeLimitMs: end - performance.now(),

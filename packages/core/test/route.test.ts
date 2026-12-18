@@ -38,6 +38,20 @@ describe('routeNetwork', () => {
     120_000,
   );
 
+  test.each(['left', 'center'] as const)(
+    'puts the outputs in line with the inputs: %s',
+    (align) => {
+      for (const plan of CATALOG.filter(({ inputs, outputs }) => inputs <= 8 && outputs <= 8)) {
+        const network = networkFromPlan(plan, createRng(1));
+        for (const timeLimitMs of [0, 20]) {
+          const layout = routeNetwork(network, { tunnelGap: 4, seed: 1, timeLimitMs, align })!;
+          expect(() => checkLayout(layout, { ...describeNetwork(network, plan.guarantee), align })).not.toThrow();
+        }
+      }
+    },
+    120_000,
+  );
+
   test('keeps to the widest width, or returns null', () => {
     const network = buildNetwork(8, 8, { construction: 'butterfly', width: 8 })!;
     expect(routeNetwork(network, { tunnelGap: 4, seed: 1, timeLimitMs: 50, maxWidth: 9 })!.width).toBe(9);
@@ -52,7 +66,7 @@ test('every random change to a placement still gives a valid layout', () => {
   const rows = assignRows(network, ends, rng);
   const width = neededWidth(network, ends, rows) + 3;
   const router = new ChannelRouter(width, network.arcCount, 4);
-  let placement = createPlacement(network, ends, rows, width);
+  let placement = createPlacement(network, ends, rows, width, -1);
   let checked = 0;
   for (let i = 0; i < 3000; i++) {
     const changed = placement.clone();
@@ -64,6 +78,8 @@ test('every random change to a placement still gives a valid layout', () => {
     const layout = router.build(placement, 4)!;
     expect(layout.length).toBe(size.length);
     expect(() => checkLayout(layout, describeNetwork(network, 'throughput-unlimited'))).not.toThrow();
+    // The ends move together, so the outputs stay one column west of the inputs.
+    expect(layout.outputColumns[0] - layout.inputColumns[0]).toBe(-1);
     checked++;
   }
   expect(checked).toBeGreaterThan(50);
